@@ -191,8 +191,8 @@ public sealed partial class FlyoutWindow : Window
 
             StatusText.Text = _service.Status switch
             {
-                LinkStatus.Connecting => "Conectando",
-                LinkStatus.Searching => "Sin conexión",
+                LinkStatus.Connecting => "Connecting",
+                LinkStatus.Searching => "Not connected",
                 _ => "",
             };
             StatusText.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;

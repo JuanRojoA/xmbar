@@ -43,9 +43,9 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <ToggleButton x:Name="AncButton" Content="Cancelación" HorizontalAlignment="Stretch" Click="Mode_Click" Tag="NoiseCancelling" />
-            <ToggleButton x:Name="AmbientButton" Grid.Column="1" Content="Ambiente" HorizontalAlignment="Stretch" Click="Mode_Click" Tag="Ambient" />
-            <ToggleButton x:Name="OffButton" Grid.Column="2" Content="Desactivado" HorizontalAlignment="Stretch" Click="Mode_Click" Tag="Off" />
+            <ToggleButton x:Name="AncButton" Content="ANC" HorizontalAlignment="Stretch" Click="Mode_Click" Tag="NoiseCancelling" />
+            <ToggleButton x:Name="AmbientButton" Grid.Column="1" Content="Ambient" HorizontalAlignment="Stretch" Click="Mode_Click" Tag="Ambient" />
+            <ToggleButton x:Name="OffButton" Grid.Column="2" Content="Off" HorizontalAlignment="Stretch" Click="Mode_Click" Tag="Off" />
         </Grid>
 
         <!-- Ambient options -->
@@ -56,13 +56,13 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="28" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="Nivel" VerticalAlignment="Center" />
+                <TextBlock Text="Level" VerticalAlignment="Center" />
                 <Slider x:Name="LevelSlider" Grid.Column="1" Minimum="1" Maximum="20" StepFrequency="1"
                         IsThumbToolTipEnabled="False" />
                 <TextBlock x:Name="LevelText" Grid.Column="2" VerticalAlignment="Center" HorizontalTextAlignment="Right" />
             </Grid>
             <Grid>
-                <TextBlock Text="Enfoque en la voz" VerticalAlignment="Center" />
+                <TextBlock Text="Focus on voice" VerticalAlignment="Center" />
                 <ToggleSwitch x:Name="VoiceSwitch" HorizontalAlignment="Right" MinWidth="0" OnContent="" OffContent=""
                               Margin="0,0,-10,0" Toggled="VoiceSwitch_Toggled" />
             </Grid>
@@ -74,7 +74,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="Ecualizador" VerticalAlignment="Center" />
+            <TextBlock Text="Equalizer" VerticalAlignment="Center" />
             <ComboBox x:Name="EqBox" Grid.Column="1" MinWidth="168" SelectionChanged="EqBox_SelectionChanged" />
         </Grid>
 

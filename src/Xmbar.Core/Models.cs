@@ -27,15 +27,15 @@ public static class EqPresets
     // The XM6's capability reply (51 04) lists these IDs; order and names as in Sound Connect.
     public static readonly IReadOnlyList<(int Id, string Key, string Label)> Xm6 =
     [
-        (0x00, "off", "Desactivado"),
+        (0x00, "off", "Off"),
         (0x30, "heavy", "Heavy"),
         (0x31, "clear", "Clear"),
         (0x32, "hard", "Hard"),
         (0x33, "soft", "Soft"),
         (0x20, "game", "Game"),
         (0xa0, "manual", "Manual"),
-        (0xa1, "custom-1", "Personalizado 1"),
-        (0xa2, "custom-2", "Personalizado 2"),
+        (0xa1, "custom-1", "Custom 1"),
+        (0xa2, "custom-2", "Custom 2"),
     ];
 
     public static string Name(int id) =>

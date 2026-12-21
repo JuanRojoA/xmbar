@@ -45,10 +45,10 @@ sealed class TrayIcon : IDisposable
         var device = name ?? "WH-1000XM6";
         _tip = status switch
         {
-            LinkStatus.Connected when battery is { } b => $"{device}\n{b.Level} %{(b.Charging ? ", cargando" : "")}",
+            LinkStatus.Connected when battery is { } b => $"{device}\n{b.Level} %{(b.Charging ? ", charging" : "")}",
             LinkStatus.Connected => device,
-            LinkStatus.Connecting => $"{device}\nConectando",
-            _ => $"{device}\nSin conexión",
+            LinkStatus.Connecting => $"{device}\nConnecting",
+            _ => $"{device}\nNot connected",
         };
         _dim = status != LinkStatus.Connected;
         Modify();
@@ -138,9 +138,9 @@ sealed class TrayIcon : IDisposable
     void ShowMenu()
     {
         var menu = Native.CreatePopupMenu();
-        Native.AppendMenu(menu, Autostart.Enabled ? Native.MF_CHECKED : 0, CmdAutostart, "Iniciar con Windows");
+        Native.AppendMenu(menu, Autostart.Enabled ? Native.MF_CHECKED : 0, CmdAutostart, "Start with Windows");
         Native.AppendMenu(menu, Native.MF_SEPARATOR, 0, null);
-        Native.AppendMenu(menu, 0, CmdExit, "Salir");
+        Native.AppendMenu(menu, 0, CmdExit, "Quit");
         Native.GetCursorPos(out var pt);
         Native.SetForegroundWindow(_hwnd);
         var cmd = Native.TrackPopupMenuEx(menu, Native.TPM_RETURNCMD | Native.TPM_RIGHTBUTTON | Native.TPM_BOTTOMALIGN, pt.X, pt.Y, _hwnd, IntPtr.Zero);
