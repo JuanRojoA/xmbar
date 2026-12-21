@@ -1,0 +1,240 @@
+namespace Xmbar.Core;
+
+/// <summary>
+/// WH-1000XM6 command set (protocol V2, noise-control type 0x19, 10-band EQ).
+/// Opcode notes come from Sony Device Center (MIT) and its Sound Connect captures.
+/// </summary>
+public sealed class Headset : IAsyncDisposable
+{
+    const byte NcType = 0x19;
+    const byte EqType = 0x04;
+
+    readonly ProtocolSession _session;
+
+    public HeadsetState State { get; private set; } = new();
+
+    /// <summary>Raised when the headset reports a change on its own (buttons, charger, app on phone).</summary>
+    public event Action<HeadsetState>? StateChanged;
+    public event Action<Frame>? UnknownNotification;
+    public event Action? Disconnected;
+
+    public ProtocolSession Session => _session;
+    public bool IsConnected => _session.IsOpen;
+
+    Headset(ProtocolSession session)
+    {
+        _session = session;
+        _session.Notification += OnNotification;
+        _session.Closed += () => Disconnected?.Invoke();
+    }
+
+    public static async Task<Headset> ConnectAsync(ulong address, Action<string>? trace = null, CancellationToken ct = default)
+    {
+        var transport = new RfcommTransport();
+        await transport.ConnectAsync(address, ct);
+        var session = new ProtocolSession(transport);
+        if (trace is not null) session.Trace += trace;
+        session.Start();
+        var headset = new Headset(session);
+        try
+        {
+            // Handshake: 00 00 -> 01. A headset busy with another multipoint host
+            // ACKs but never answers; that link is unusable and must be reopened.
+            await session.RequestAsync([0x00, 0x00], 0x01, timeout: TimeSpan.FromSeconds(2));
+        }
+        catch
+        {
+            await headset.DisposeAsync();
+            throw;
+        }
+        return headset;
+    }
+
+    public async Task<HeadsetState> RefreshAsync()
+    {
+        await Try(GetBatteryAsync);
+        await Try(GetNoiseControlAsync);
+        await Try(GetEqualizerAsync);
+        await Try(GetDseeAsync);
+        await Try(GetSpeakToChatAsync);
+        await Try(GetCodecAsync);
+        return State;
+
+        static async Task Try<T>(Func<Task<T>> f)
+        {
+            try { await f(); } catch (SonyException) { }
+        }
+    }
+
+    // Battery: 22 00 -> 23 00 <level> <charging>
+    public async Task<Battery> GetBatteryAsync()
+    {
+        var r = await _session.RequestAsync([0x22, 0x00], 0x23, 0x00);
+        var battery = ParseBattery(r.Payload) ?? throw new SonyException("Malformed battery reply");
+        Update(State with { Battery = battery });
+        return battery;
+    }
+
+    // Noise control: 66 19 -> 67 19 01 <effect> <ambient> <voice> <level> ...
+    public async Task<NoiseControl> GetNoiseControlAsync()
+    {
+        var r = await _session.RequestAsync([0x66, NcType], 0x67, NcType);
+        var nc = ParseNoiseControl(r.Payload) ?? throw new SonyException($"Malformed noise-control reply: {Hex.Format(r.Payload)}");
+        Update(State with { NoiseControl = nc });
+        return nc;
+    }
+
+    // 68 19 01 <effect> <ambient> <voice> <level> 00 00
+    public async Task SetNoiseControlAsync(NoiseControl nc)
+    {
+        var level = (byte)Math.Clamp(nc.AmbientLevel, 1, 20);
+        await _session.SendAsync(
+        [
+            0x68, NcType, 0x01,
+            (byte)(nc.Mode == NoiseMode.Off ? 0 : 1),
+            (byte)(nc.Mode == NoiseMode.Ambient ? 1 : 0),
+            (byte)(nc.FocusOnVoice ? 1 : 0),
+            level, 0x00, 0x00,
+        ]);
+        Update(State with { NoiseControl = nc with { AmbientLevel = level } });
+    }
+
+    public Task SetNoiseModeAsync(NoiseMode mode)
+    {
+        var current = State.NoiseControl ?? new NoiseControl(NoiseMode.NoiseCancelling, 20, false);
+        return SetNoiseControlAsync(current with { Mode = mode });
+    }
+
+    // EQ: 56 04 -> 57 04 <preset> 0a <b1..b10> (raw 0..12, 6 = flat)
+    public async Task<Equalizer> GetEqualizerAsync()
+    {
+        var r = await _session.RequestAsync([0x56, EqType], 0x57, EqType);
+        var eq = ParseEqualizer(r.Payload) ?? throw new SonyException($"Malformed EQ reply: {Hex.Format(r.Payload)}");
+        Update(State with { Equalizer = eq });
+        return eq;
+    }
+
+    // 58 04 <preset> 00
+    public async Task SetEqualizerPresetAsync(int preset)
+    {
+        await _session.SendAsync([0x58, EqType, (byte)preset, 0x00]);
+        await GetEqualizerAsync();
+    }
+
+    // 58 04 a0 <n> <b1..bn>
+    public async Task SetEqualizerBandsAsync(IReadOnlyList<int> bands)
+    {
+        var payload = new List<byte> { 0x58, EqType, 0xa0, (byte)bands.Count };
+        payload.AddRange(bands.Select(b => (byte)Math.Clamp(b, 0, 12)));
+        await _session.SendAsync([.. payload]);
+        await GetEqualizerAsync();
+    }
+
+    // DSEE: e6 01 -> e7 01 <on>; set e8 01 <on>
+    public async Task<bool> GetDseeAsync()
+    {
+        var r = await _session.RequestAsync([0xe6, 0x01], 0xe7, 0x01);
+        if (r.Payload.Length < 3) throw new SonyException("Malformed DSEE reply");
+        var on = r.Payload[2] != 0;
+        Update(State with { Dsee = on });
+        return on;
+    }
+
+    public async Task SetDseeAsync(bool on)
+    {
+        await _session.SendAsync([0xe8, 0x01, (byte)(on ? 1 : 0)]);
+        Update(State with { Dsee = on });
+    }
+
+    // Speak-to-Chat: f6 0c -> f7 0c <0 = on>; set f8 0c <0 = on> 01
+    public async Task<bool> GetSpeakToChatAsync()
+    {
+        var r = await _session.RequestAsync([0xf6, 0x0c], 0xf7, 0x0c);
+        if (r.Payload.Length < 3) throw new SonyException("Malformed Speak-to-Chat reply");
+        var on = r.Payload[2] == 0;
+        Update(State with { SpeakToChat = on });
+        return on;
+    }
+
+    public async Task SetSpeakToChatAsync(bool on)
+    {
+        await _session.SendAsync([0xf8, 0x0c, (byte)(on ? 0 : 1), 0x01]);
+        Update(State with { SpeakToChat = on });
+    }
+
+    // Codec: 12 02 -> 13 02 <code>
+    public async Task<string?> GetCodecAsync()
+    {
+        var r = await _session.RequestAsync([0x12, 0x02], 0x13);
+        var codec = r.Payload.Length >= 3 ? r.Payload[2] switch
+        {
+            0x01 => "SBC",
+            0x02 => "AAC",
+            0x10 => "LDAC",
+            0x20 => "aptX",
+            0x21 => "aptX HD",
+            var c => $"0x{c:x2}",
+        } : null;
+        Update(State with { Codec = codec });
+        return codec;
+    }
+
+    // Firmware: 04 02 -> 05 02 <len> <ascii>
+    public async Task<string> GetFirmwareAsync()
+    {
+        var r = await _session.RequestAsync([0x04, 0x02], 0x05);
+        var fw = r.Payload.Length > 3 ? System.Text.Encoding.ASCII.GetString(r.Payload, 3, r.Payload.Length - 3) : "";
+        Update(State with { Firmware = fw });
+        return fw;
+    }
+
+    void OnNotification(Frame frame)
+    {
+        var p = frame.Payload;
+        if (p.Length == 0) return;
+        switch (p[0])
+        {
+            case 0x23 or 0x25 when ParseBattery(p) is { } b:
+                Update(State with { Battery = b }, notify: true);
+                break;
+            case 0x67 or 0x69 when ParseNoiseControl(p) is { } nc:
+                Update(State with { NoiseControl = nc }, notify: true);
+                break;
+            case 0x57 or 0x59 when ParseEqualizer(p) is { } eq:
+                Update(State with { Equalizer = eq }, notify: true);
+                break;
+            case 0x13 or 0x15 when p.Length >= 3 && p[1] == 0x02:
+                _ = Task.Run(async () => { try { await GetCodecAsync(); StateChanged?.Invoke(State); } catch { } });
+                break;
+            default:
+                UnknownNotification?.Invoke(frame);
+                break;
+        }
+    }
+
+    void Update(HeadsetState next, bool notify = false)
+    {
+        State = next;
+        if (notify) StateChanged?.Invoke(next);
+    }
+
+    static Battery? ParseBattery(byte[] p) =>
+        p.Length >= 4 && p[1] == 0x00 ? new Battery(p[2], p[3] == 1) : null;
+
+    static NoiseControl? ParseNoiseControl(byte[] p)
+    {
+        if (p.Length < 7 || p[1] is not (0x17 or 0x19) || p[2] != 1) return null;
+        var mode = p[3] == 0 ? NoiseMode.Off : p[4] == 0 ? NoiseMode.NoiseCancelling : NoiseMode.Ambient;
+        return new NoiseControl(mode, p[6], p[5] != 0);
+    }
+
+    static Equalizer? ParseEqualizer(byte[] p)
+    {
+        if (p.Length < 4 || p[1] != EqType) return null;
+        var count = p[3];
+        if (p.Length < 4 + count) return null;
+        return new Equalizer(p[2], p.Skip(4).Take(count).Select(b => (int)b).ToArray());
+    }
+
+    public ValueTask DisposeAsync() => _session.DisposeAsync();
+}

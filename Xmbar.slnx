@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Xmbar.Cli/Xmbar.Cli.csproj" />
+    <Project Path="src/Xmbar.Core/Xmbar.Core.csproj" />
+  </Folder>
+</Solution>
