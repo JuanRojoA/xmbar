@@ -23,7 +23,18 @@ public sealed class HeadsetService : IAsyncDisposable
 
     public LinkStatus Status { get; private set; } = LinkStatus.Searching;
     public string? DeviceName { get; private set; }
-    public HeadsetState State => _headset?.State ?? new HeadsetState();
+    public HeadsetState State => _demo ?? _headset?.State ?? new HeadsetState();
+
+    HeadsetState? _demo;
+
+    /// <summary>Shows a fixed state without a headset (screenshots, UI work).</summary>
+    public void SetDemo(LinkStatus status, HeadsetState state, string name = "WH-1000XM6")
+    {
+        _demo = state;
+        DeviceName = name;
+        Status = status;
+        Changed?.Invoke();
+    }
 
     public event Action? Changed;
     public event Action<string>? Trace;
