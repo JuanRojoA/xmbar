@@ -47,7 +47,8 @@ public sealed class HeadsetService : IAsyncDisposable
                 }
 
                 DeviceName = target.Name;
-                SetStatus(LinkStatus.Connecting);
+                // Only the first attempt shows as connecting; retries stay quiet behind "Disconnected".
+                if (attempt == 0) SetStatus(LinkStatus.Connecting);
                 await using var headset = await Headset.ConnectAsync(target.Address, s => Trace?.Invoke(s), _cts.Token);
                 _headset = headset;
                 _consecutiveTimeouts = 0;
@@ -72,7 +73,7 @@ public sealed class HeadsetService : IAsyncDisposable
             {
                 Trace?.Invoke($"link: {ex.Message}");
                 var delay = Backoff[Math.Min(attempt++, Backoff.Length - 1)];
-                SetStatus(LinkStatus.Connecting);
+                SetStatus(LinkStatus.Searching);
                 try { await Task.Delay(delay, _cts.Token); } catch (OperationCanceledException) { break; }
                 continue;
             }

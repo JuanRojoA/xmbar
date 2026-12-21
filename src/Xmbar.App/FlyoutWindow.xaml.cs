@@ -31,10 +31,9 @@ public sealed partial class FlyoutWindow : Window
         // Root's height is its content's; the window follows it, animated, bottom edge fixed.
         Root.SizeChanged += (_, e) =>
         {
-            if (_visible && _chromeW >= 0 && Math.Abs(e.NewSize.Height - e.PreviousSize.Height) > 0.5)
+            if (_visible && Math.Abs(e.NewSize.Height - e.PreviousSize.Height) > 0.5)
                 SetBounds(e.NewSize.Height, animate: true);
         };
-        Root.Loaded += (_, _) => Root.XamlRoot.Changed += (_, _) => Calibrate();
 
         SystemBackdrop = new DesktopAcrylicBackdrop();
         var presenter = OverlappedPresenter.Create();
@@ -94,8 +93,6 @@ public sealed partial class FlyoutWindow : Window
         AppWindow.Hide();
     }
 
-    // Window frame the presenter keeps around the XAML area (invisible resize borders), in px.
-    int _chromeW = -1, _chromeH;
     int _animFrom, _animTo, _animX, _animBottom, _animW;
     readonly System.Diagnostics.Stopwatch _animClock = new();
     bool _animating;
@@ -107,30 +104,11 @@ public sealed partial class FlyoutWindow : Window
     void PlaceAboveTaskbar()
     {
         Root.Measure(new Windows.Foundation.Size(Root.Width, double.PositiveInfinity));
-        if (_chromeW >= 0)
-        {
-            SetBounds(Root.DesiredSize.Height, animate: false);
-            return;
-        }
-        // First show: size the client area, then Calibrate() measures the frame once XAML has laid out.
-        var scale = Scale;
-        AppWindow.ResizeClient(new SizeInt32((int)Math.Ceiling(Root.Width * scale), (int)Math.Ceiling(Root.DesiredSize.Height * scale)));
-        var work = WorkArea();
-        var outer = AppWindow.Size;
-        AppWindow.Move(new PointInt32(work.X + work.Width - outer.Width - (int)(Margin * scale), work.Y + work.Height - outer.Height - (int)(Margin * scale)));
+        SetBounds(Root.DesiredSize.Height, animate: false);
     }
 
     RectInt32 WorkArea() =>
         (_anchor is { } a ? DisplayArea.GetFromPoint(a, DisplayAreaFallback.Primary) : DisplayArea.Primary).WorkArea;
-
-    void Calibrate()
-    {
-        if (_chromeW >= 0 || !_visible || Root.XamlRoot is null) return;
-        var scale = Scale;
-        _chromeW = AppWindow.Size.Width - (int)Math.Round(Root.XamlRoot.Size.Width * scale);
-        _chromeH = AppWindow.Size.Height - (int)Math.Round(Root.XamlRoot.Size.Height * scale);
-        SetBounds(Root.ActualHeight, animate: false);
-    }
 
     /// <summary>Sizes the window to the content height (DIPs), visible edges <see cref="Margin"/> from the work area.</summary>
     void SetBounds(double contentHeight, bool animate)
@@ -138,11 +116,14 @@ public sealed partial class FlyoutWindow : Window
         var scale = Scale;
         var work = WorkArea();
         var margin = (int)(Margin * scale);
-        var w = (int)Math.Round(Root.Width * scale) + _chromeW;
-        var h = (int)Math.Round(contentHeight * scale) + _chromeH;
+        // Frame the presenter keeps around the XAML area (invisible resize borders), in px.
+        var chromeW = AppWindow.Size.Width - AppWindow.ClientSize.Width;
+        var chromeH = AppWindow.Size.Height - AppWindow.ClientSize.Height;
+        var w = (int)Math.Round(Root.Width * scale) + chromeW;
+        var h = (int)Math.Round(contentHeight * scale) + chromeH;
         // Invisible frame: half of chromeW on each side, chromeH below.
-        var x = work.X + work.Width - margin - (w - _chromeW / 2);
-        var bottom = work.Y + work.Height - margin + _chromeH;
+        var x = work.X + work.Width - margin - (w - chromeW / 2);
+        var bottom = work.Y + work.Height - margin + chromeH;
 
         if (!animate)
         {
@@ -189,21 +170,20 @@ public sealed partial class FlyoutWindow : Window
             var connected = _service.Status == LinkStatus.Connected;
             DeviceText.Text = _service.DeviceName ?? "WH-1000XM6";
 
-            StatusText.Text = _service.Status switch
+            // Header right side: battery when connected, a ring while connecting, a word otherwise.
+            var battery = connected ? state.Battery : null;
+            BatteryPanel.Visibility = battery is null ? Visibility.Collapsed : Visibility.Visible;
+            if (battery is not null)
             {
-                LinkStatus.Connecting => "Connecting",
-                LinkStatus.Searching => "Not connected",
-                _ => "",
-            };
-            StatusText.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
-
-            if (connected && state.Battery is { } b)
-            {
-                BatteryPanel.Visibility = Visibility.Visible;
-                BatteryText.Text = $"{b.Level} %";
-                BatteryIcon.Glyph = BatteryGlyph(b);
+                BatteryText.Text = $"{battery.Level}%";
+                BatteryIcon.Glyph = BatteryGlyph(battery);
             }
-            else BatteryPanel.Visibility = Visibility.Collapsed;
+            var connecting = _service.Status == LinkStatus.Connecting;
+            ConnectingRing.IsActive = connecting;
+            ConnectingRing.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
+            StatusText.Text = "Disconnected";
+            StatusText.Visibility = _service.Status == LinkStatus.Searching ? Visibility.Visible : Visibility.Collapsed;
+            Controls.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
 
             var nc = state.NoiseControl;
             AncButton.IsChecked = nc?.Mode == NoiseMode.NoiseCancelling;
@@ -224,8 +204,6 @@ public sealed partial class FlyoutWindow : Window
             DseeSwitch.IsOn = state.Dsee == true;
             StcSwitch.IsOn = state.SpeakToChat == true;
 
-            foreach (var control in new Control[] { AncButton, AmbientButton, OffButton, LevelSlider, VoiceSwitch, EqBox, DseeSwitch, StcSwitch })
-                control.IsEnabled = connected;
         }
         finally { _updating = false; }
     }

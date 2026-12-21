@@ -45,10 +45,10 @@ sealed class TrayIcon : IDisposable
         var device = name ?? "WH-1000XM6";
         _tip = status switch
         {
-            LinkStatus.Connected when battery is { } b => $"{device}\n{b.Level} %{(b.Charging ? ", charging" : "")}",
+            LinkStatus.Connected when battery is { } b => $"{device}\n{b.Level}% battery{(b.Charging ? ", charging" : "")}",
             LinkStatus.Connected => device,
-            LinkStatus.Connecting => $"{device}\nConnecting",
-            _ => $"{device}\nNot connected",
+            LinkStatus.Connecting => $"{device}\nConnecting\u2026",
+            _ => $"{device}\nDisconnected",
         };
         _dim = status != LinkStatus.Connected;
         Modify();
