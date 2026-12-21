@@ -1,0 +1,95 @@
+<Window
+    x:Class="Xmbar.App.FlyoutWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel x:Name="Root" Width="360" VerticalAlignment="Bottom" Padding="16,14,16,16" Spacing="14" KeyDown="Root_KeyDown">
+        <StackPanel.RenderTransform>
+            <TranslateTransform x:Name="RootShift" />
+        </StackPanel.RenderTransform>
+        <StackPanel.Resources>
+            <Storyboard x:Name="ShowStoryboard">
+                <DoubleAnimation Storyboard.TargetName="RootShift" Storyboard.TargetProperty="Y" From="14" To="0" Duration="0:0:0.28">
+                    <DoubleAnimation.EasingFunction><ExponentialEase EasingMode="EaseOut" Exponent="6" /></DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.18" />
+            </Storyboard>
+            <Storyboard x:Name="AmbientFadeIn">
+                <DoubleAnimation Storyboard.TargetName="AmbientPanel" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.22" />
+            </Storyboard>
+        </StackPanel.Resources>
+
+        <!-- Device and battery -->
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock x:Name="DeviceText" Text="WH-1000XM6" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock x:Name="StatusText" Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+            </StackPanel>
+            <StackPanel x:Name="BatteryPanel" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <FontIcon x:Name="BatteryIcon" FontSize="16" Glyph="&#xE83F;" />
+                <TextBlock x:Name="BatteryText" Style="{StaticResource BodyTextBlockStyle}" VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Noise control -->
+        <Grid x:Name="ModeGroup" ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ToggleButton x:Name="AncButton" Content="Cancelación" HorizontalAlignment="Stretch" Click="Mode_Click" Tag="NoiseCancelling" />
+            <ToggleButton x:Name="AmbientButton" Grid.Column="1" Content="Ambiente" HorizontalAlignment="Stretch" Click="Mode_Click" Tag="Ambient" />
+            <ToggleButton x:Name="OffButton" Grid.Column="2" Content="Desactivado" HorizontalAlignment="Stretch" Click="Mode_Click" Tag="Off" />
+        </Grid>
+
+        <!-- Ambient options -->
+        <StackPanel x:Name="AmbientPanel" Spacing="4" Visibility="Collapsed">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="28" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Nivel" VerticalAlignment="Center" />
+                <Slider x:Name="LevelSlider" Grid.Column="1" Minimum="1" Maximum="20" StepFrequency="1"
+                        IsThumbToolTipEnabled="False" />
+                <TextBlock x:Name="LevelText" Grid.Column="2" VerticalAlignment="Center" HorizontalTextAlignment="Right" />
+            </Grid>
+            <Grid>
+                <TextBlock Text="Enfoque en la voz" VerticalAlignment="Center" />
+                <ToggleSwitch x:Name="VoiceSwitch" HorizontalAlignment="Right" MinWidth="0" OnContent="" OffContent=""
+                              Margin="0,0,-10,0" Toggled="VoiceSwitch_Toggled" />
+            </Grid>
+        </StackPanel>
+
+        <!-- Equalizer -->
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Ecualizador" VerticalAlignment="Center" />
+            <ComboBox x:Name="EqBox" Grid.Column="1" MinWidth="168" SelectionChanged="EqBox_SelectionChanged" />
+        </Grid>
+
+        <!-- Toggles -->
+        <StackPanel>
+            <Grid>
+                <TextBlock Text="DSEE Extreme" VerticalAlignment="Center" />
+                <ToggleSwitch x:Name="DseeSwitch" HorizontalAlignment="Right" MinWidth="0" OnContent="" OffContent=""
+                              Margin="0,0,-10,0" Toggled="DseeSwitch_Toggled" />
+            </Grid>
+            <Grid>
+                <TextBlock Text="Speak-to-Chat" VerticalAlignment="Center" />
+                <ToggleSwitch x:Name="StcSwitch" HorizontalAlignment="Right" MinWidth="0" OnContent="" OffContent=""
+                              Margin="0,0,-10,0" Toggled="StcSwitch_Toggled" />
+            </Grid>
+        </StackPanel>
+    </StackPanel>
+</Window>

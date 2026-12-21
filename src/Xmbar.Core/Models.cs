@@ -24,36 +24,27 @@ public sealed record HeadsetState
 
 public static class EqPresets
 {
-    // IDs the WH-1000XM6 lists in its 51 04 capability reply, named as in Sound Connect.
-    public static readonly IReadOnlyList<(int Id, string Name)> Xm6 =
+    // The XM6's capability reply (51 04) lists these IDs; order and names as in Sound Connect.
+    public static readonly IReadOnlyList<(int Id, string Key, string Label)> Xm6 =
     [
-        (0x00, "Off"),
-        (0x10, "Bright"),
-        (0x11, "Excited"),
-        (0x12, "Mellow"),
-        (0x13, "Relaxed"),
-        (0x14, "Vocal"),
-        (0x15, "Treble Boost"),
-        (0x16, "Bass Boost"),
-        (0x17, "Speech"),
-        (0x20, "Game"),
-        (0x30, "Heavy"),
-        (0x31, "Clear"),
-        (0x32, "Hard"),
-        (0x33, "Soft"),
-        (0xa0, "Manual"),
-        (0xa1, "Custom 1"),
-        (0xa2, "Custom 2"),
+        (0x00, "off", "Desactivado"),
+        (0x30, "heavy", "Heavy"),
+        (0x31, "clear", "Clear"),
+        (0x32, "hard", "Hard"),
+        (0x33, "soft", "Soft"),
+        (0x20, "game", "Game"),
+        (0xa0, "manual", "Manual"),
+        (0xa1, "custom-1", "Personalizado 1"),
+        (0xa2, "custom-2", "Personalizado 2"),
     ];
 
     public static string Name(int id) =>
-        Xm6.FirstOrDefault(p => p.Id == id).Name ?? $"Preset 0x{id:x2}";
+        Xm6.FirstOrDefault(p => p.Id == id).Label ?? $"0x{id:x2}";
 
     public static int? Parse(string text)
     {
-        var norm = text.Replace("-", " ").Replace("_", " ").Trim();
-        foreach (var (id, name) in Xm6)
-            if (string.Equals(name, norm, StringComparison.OrdinalIgnoreCase)) return id;
+        foreach (var (id, key, label) in Xm6)
+            if (key.Equals(text, StringComparison.OrdinalIgnoreCase) || label.Equals(text, StringComparison.OrdinalIgnoreCase)) return id;
         if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) &&
             int.TryParse(text[2..], System.Globalization.NumberStyles.HexNumber, null, out var hex)) return hex;
         return int.TryParse(text, out var n) ? n : null;

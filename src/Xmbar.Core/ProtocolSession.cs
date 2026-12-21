@@ -218,8 +218,11 @@ public sealed class ProtocolSession : IAsyncDisposable
         await task;
     }
 
+    int _disposed;
+
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _cts.Cancel();
         await _transport.DisposeAsync();
         if (_readerTask is not null)
