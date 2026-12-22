@@ -9,3 +9,11 @@ Taskbar companion for the Sony WH-1000XM6 on Windows: battery, noise control and
 Close Sony Device Center first: the headset accepts one control connection per host.
 
 Protocol details are ported from [Sony Device Center](https://github.com/marconvcm/sony-device-center) (MIT, see THIRD_PARTY_NOTICES.md) and cross-checked against Gadgetbridge.
+
+## Install
+
+```powershell
+dotnet publish src/Xmbar.App -c Release -o "$env:LOCALAPPDATA\Programs\xmbar"
+```
+
+Needs the .NET 10 runtime; the Windows App SDK is bundled. Start with Windows is the tray icon's right-click menu (HKCU Run key). To update, quit xmbar from the tray and publish again.
