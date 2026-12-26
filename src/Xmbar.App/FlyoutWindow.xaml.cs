@@ -214,11 +214,15 @@ public sealed partial class FlyoutWindow : Window
             WornText.Visibility = state.Worn == false ? Visibility.Visible : Visibility.Collapsed;
             ConnectingRing.IsActive = connecting;
             ConnectingRing.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
-            StatusText.Text = "Disconnected";
-            StatusText.Visibility = _service.Status == LinkStatus.Searching ? Visibility.Visible : Visibility.Collapsed;
+            var inUse = _service.Status == LinkStatus.InUse;
+            StatusText.Text = inUse ? "In use by another device" : "Disconnected";
+            StatusPanel.Visibility = inUse || _service.Status == LinkStatus.Searching ? Visibility.Visible : Visibility.Collapsed;
+            RetryButton.Visibility = inUse ? Visibility.Visible : Visibility.Collapsed;
+            // A retry may well fail again; no controls until it works.
+            _retrying = inUse || (_retrying && connecting);
             // While reconnecting, the last link's state stands in; commands wait for the link.
             var hadControls = Controls.Visibility == Visibility.Visible;
-            Controls.Visibility = connected || (connecting && _service.HasState) ? Visibility.Visible : Visibility.Collapsed;
+            Controls.Visibility = connected || (connecting && _service.HasState && !_retrying) ? Visibility.Visible : Visibility.Collapsed;
 
             var nc = state.NoiseControl;
             ShowMode(_wanted ?? nc?.Mode);
@@ -237,7 +241,9 @@ public sealed partial class FlyoutWindow : Window
         finally { _updating = false; }
     }
 
-    bool _batteryShown;
+    bool _batteryShown, _retrying;
+
+    void Retry_Click(object sender, RoutedEventArgs e) => _service.Retry();
 
     // --- Noise control
 

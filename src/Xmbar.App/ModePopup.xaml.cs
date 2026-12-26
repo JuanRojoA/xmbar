@@ -14,7 +14,7 @@ namespace Xmbar.App;
 /// </summary>
 public sealed partial class ModePopup : Window
 {
-    const int PopupWidth = 208, PopupHeight = 48, Margin = 12;
+    const int PopupWidth = 232, PopupHeight = 48, Margin = 12;
 
     readonly HeadsetService _service;
     readonly DispatcherQueueTimer _hide;
@@ -91,7 +91,7 @@ public sealed partial class ModePopup : Window
                 else
                 {
                     _presses = 0;
-                    Show(_service.Status == LinkStatus.Searching ? "Disconnected" : "Couldn\u2019t change the mode");
+                    Show(Unavailable ?? "Couldn\u2019t change the mode");
                 }
             }
         }
@@ -106,9 +106,16 @@ public sealed partial class ModePopup : Window
     // Say so as soon as it's known, not when the command gives up waiting for the link.
     void OnServiceChanged()
     {
-        if (_service.Status == LinkStatus.Searching)
-            DispatcherQueue.TryEnqueue(() => { if (_running && _service.Status == LinkStatus.Searching) Show("Disconnected"); });
+        if (Unavailable is not null)
+            DispatcherQueue.TryEnqueue(() => { if (_running && Unavailable is { } reason) Show(reason); });
     }
+
+    string? Unavailable => _service.Status switch
+    {
+        LinkStatus.Searching => "Disconnected",
+        LinkStatus.InUse => "In use by another device",
+        _ => null,
+    };
 
     /// <summary>ANC, Ambient, Off, ANC… skipping the modes left out.</summary>
     internal static NoiseMode Next(NoiseMode current, uint modes)

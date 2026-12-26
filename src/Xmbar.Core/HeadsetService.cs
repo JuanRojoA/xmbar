@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Windows.Devices.Bluetooth;
 
 namespace Xmbar.Core;
@@ -5,8 +6,10 @@ namespace Xmbar.Core;
 /// <summary>
 /// Searching: the headset isn't connected to this PC. Idle: it is, but xmbar holds no control
 /// link, leaving the headset's single control channel to other devices (the phone app).
+/// InUse: it is, but the control link keeps failing, most likely because another device's Sony app
+/// (or another program here) holds it. Retried in the background until it opens.
 /// </summary>
-public enum LinkStatus { Searching, Idle, Connecting, Connected }
+public enum LinkStatus { Searching, Idle, Connecting, Connected, InUse }
 
 /// <summary>
 /// Opens the control link to the paired XM6 only while someone holds it (the flyout is open),
@@ -17,7 +20,13 @@ public enum LinkStatus { Searching, Idle, Connecting, Connected }
 /// </summary>
 public sealed class HeadsetService : IAsyncDisposable
 {
-    static readonly TimeSpan[] Backoff = [.. new[] { 1, 2, 4, 8, 16, 30 }.Select(s => TimeSpan.FromSeconds(s))];
+    static readonly TimeSpan[] Backoff = [.. new[] { 4, 8, 16, 30 }.Select(s => TimeSpan.FromSeconds(s))];
+    static readonly TimeSpan QuickRetry = TimeSpan.FromMilliseconds(750); // until it counts as in use
+    static readonly TimeSpan Reopen = TimeSpan.FromSeconds(1);            // after the headset closes a link
+    // In use takes two failures and this long since the first attempt: one alone can be the
+    // headset still starting up. Refusals get there in 2-3 s, unanswered handshakes (2 s each) in 5.
+    static readonly TimeSpan InUseAfter = TimeSpan.FromSeconds(1.75);
+    static readonly TimeSpan ConnectLimit = TimeSpan.FromSeconds(5);
     static readonly TimeSpan BatteryPoll = TimeSpan.FromMinutes(5);
     static readonly TimeSpan DevicePoll = TimeSpan.FromSeconds(30); // only while no XM6 is paired
     static readonly TimeSpan Linger = TimeSpan.FromSeconds(15);
@@ -32,7 +41,7 @@ public sealed class HeadsetService : IAsyncDisposable
     volatile bool _held;
     HeadsetState? _last;          // state of the last link, shown while reconnecting
     ulong _address;
-    TaskCompletionSource _linked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    volatile TaskCompletionSource _linked = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public LinkStatus Status { get; private set; } = LinkStatus.Idle;
     public string? DeviceName { get; private set; }
@@ -53,6 +62,15 @@ public sealed class HeadsetService : IAsyncDisposable
     }
 
     int _holders;
+
+    /// <summary>Tries the link again now, as if for the first time. Does nothing unless it's held.</summary>
+    public void Retry()
+    {
+        if (!_held) return;
+        // Shown at once, even if a background attempt is still running.
+        SetStatus(LinkStatus.Connecting, from: LinkStatus.InUse);
+        Wake();
+    }
 
     static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
     void Wake() => Interlocked.Exchange(ref _signal, NewSignal()).TrySetResult();
@@ -81,6 +99,9 @@ public sealed class HeadsetService : IAsyncDisposable
     public event Action? Changed;
     public event Action<string>? Trace;
 
+    /// <summary>Raised once per run of failures, on reaching <see cref="LinkStatus.InUse"/>, with the last error.</summary>
+    public event Action<string>? LinkFailed;
+
     /// <param name="address">The headset's address if known; saves enumerating paired devices.</param>
     /// <param name="last">Settings from an earlier run, shown until the link delivers fresh ones.</param>
     public void Start(ulong address = 0, HeadsetState? last = null)
@@ -92,40 +113,53 @@ public sealed class HeadsetService : IAsyncDisposable
 
     async Task RunAsync()
     {
-        var attempt = 0;
+        var failures = 0;      // in a row
+        var quiet = 0;         // of those, the ones while in use
+        var run = new Stopwatch(); // since the first attempt
         while (!_cts.IsCancellationRequested)
         {
+            // Captured first, so a wake during an attempt also cuts the pause after it short.
+            var signal = _signal.Task;
+            TimeSpan pause;
             try
             {
-                var signal = _signal.Task;
                 var device = await GetDeviceAsync();
                 if (device?.ConnectionStatus != BluetoothConnectionStatus.Connected)
                 {
                     SetStatus(LinkStatus.Searching);
                     await WaitAsync(signal, device is null ? DevicePoll : Timeout.InfiniteTimeSpan);
-                    attempt = 0;
+                    failures = 0;
                     continue;
                 }
                 if (!_held)
                 {
                     SetStatus(LinkStatus.Idle);
                     await WaitAsync(signal, Timeout.InfiniteTimeSpan);
-                    attempt = 0;
+                    failures = 0;
                     continue;
                 }
 
-                // Only the first attempt shows as connecting; retries stay quiet behind "Disconnected".
-                if (attempt == 0) SetStatus(LinkStatus.Connecting);
-                await using var headset = await Headset.ConnectAsync(device, Trace, _cts.Token, State.NoiseControl);
+                // Only a new run shows as connecting; retries while in use stay quiet.
+                if (failures == 0)
+                {
+                    quiet = 0;
+                    run.Restart();
+                    SetStatus(LinkStatus.Connecting);
+                }
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+                limit.CancelAfter(ConnectLimit);
+                await using var headset = await Headset.ConnectAsync(device, Trace, limit.Token, State.NoiseControl);
                 _headset = headset;
                 _consecutiveTimeouts = 0;
-                attempt = 0;
 
                 var closed = new TaskCompletionSource();
                 headset.Disconnected += () => closed.TrySetResult();
                 headset.StateChanged += _ => Changed?.Invoke();
 
                 await headset.RefreshAsync();
+                // Refreshing swallows errors; a link closed by now never really opened.
+                if (!headset.IsConnected) throw new SonyDisconnectedException("Link closed while reading settings");
+                failures = 0;
                 SetStatus(LinkStatus.Connected);
                 _linked.TrySetResult();
 
@@ -149,18 +183,32 @@ public sealed class HeadsetService : IAsyncDisposable
                     }
                 }
                 _last = headset.State;
+                // Released on purpose, or closed by the headset (powered off, out of range, other host).
+                pause = _held ? Reopen : TimeSpan.Zero;
             }
             catch (OperationCanceledException) when (_cts.IsCancellationRequested) { break; }
             catch (Exception ex)
             {
                 Trace?.Invoke($"link: {ex.Message}");
-                var delay = Backoff[Math.Min(attempt++, Backoff.Length - 1)];
-                SetStatus(LinkStatus.Searching);
-                // Reopening the flyout or a reconnect retries at once instead of sitting out the backoff.
-                var signal = _signal.Task;
-                try { await WaitAsync(signal, delay); } catch (OperationCanceledException) { break; }
-                if (signal.IsCompleted) attempt = 0;
-                continue;
+                if (failures++ == 0 && _headset is not null) run.Restart(); // it had opened
+                if (!BluetoothConnected)
+                {
+                    SetStatus(LinkStatus.Searching);
+                    pause = Backoff[Math.Min(failures, Backoff.Length) - 1];
+                }
+                else if (signal.IsCompleted) pause = TimeSpan.Zero; // asked again meanwhile: a new run
+                else if (failures < 2 || run.Elapsed < InUseAfter)
+                {
+                    SetStatus(LinkStatus.Connecting);
+                    pause = QuickRetry;
+                }
+                else
+                {
+                    SetStatus(LinkStatus.InUse);
+                    _linked.TrySetResult(); // commands waiting for the link give up
+                    if (quiet == 0) LinkFailed?.Invoke($"in use after {failures} failures in {run.ElapsedMilliseconds} ms: {ex.GetType().Name} 0x{ex.HResult:X8} {ex.Message.ReplaceLineEndings(" ")}");
+                    pause = Backoff[Math.Min(quiet++, Backoff.Length - 1)];
+                }
             }
             finally
             {
@@ -168,9 +216,15 @@ public sealed class HeadsetService : IAsyncDisposable
                 _headset = null;
                 if (_linked.Task.IsCompleted) _linked = new(TaskCreationOptions.RunContinuationsAsynchronously);
             }
-            // Released on purpose, or closed by the headset (powered off, out of range, other host).
-            if (_held) { try { await Task.Delay(Backoff[0], _cts.Token); } catch (OperationCanceledException) { break; } }
+            // Reopening the flyout, a reconnect or Retry goes ahead at once instead of sitting out the pause.
+            try { await WaitAsync(signal, pause); } catch (OperationCanceledException) { break; }
+            if (signal.IsCompleted) failures = 0;
         }
+    }
+
+    bool BluetoothConnected
+    {
+        get { try { return _device?.ConnectionStatus == BluetoothConnectionStatus.Connected; } catch { return false; } }
     }
 
     /// <summary>The paired XM6, kept open so its connection events keep arriving.</summary>
@@ -189,19 +243,25 @@ public sealed class HeadsetService : IAsyncDisposable
 
     static bool IsXm6(string name) => name.Contains("WH-1000XM6", StringComparison.OrdinalIgnoreCase);
 
-    void SetStatus(LinkStatus status)
+    readonly Lock _statusLock = new(); // Retry sets it from the caller's thread
+
+    void SetStatus(LinkStatus status, LinkStatus? from = null)
     {
-        if (Status == status) return;
-        Status = status;
+        lock (_statusLock)
+        {
+            if (Status == status || (from is not null && Status != from)) return;
+            Status = status;
+        }
         Changed?.Invoke();
     }
 
     /// <summary>Runs a command on the live link. Returns false when there is no link or it failed.</summary>
     public async Task<bool> RunAsync(Func<Headset, Task> action)
     {
-        // A command sent while the link is still opening waits for it.
-        if (_held && _headset is null)
-            try { await _linked.Task.WaitAsync(LinkWait, _cts.Token); } catch { }
+        // A command sent while the link is still opening waits for it, unless it's in use.
+        var linked = _linked.Task; // before the status, or going in use in between would be missed
+        if (_held && _headset is null && Status != LinkStatus.InUse)
+            try { await linked.WaitAsync(LinkWait, _cts.Token); } catch { }
         var headset = _headset;
         if (headset is null || !headset.IsConnected) return false;
         try

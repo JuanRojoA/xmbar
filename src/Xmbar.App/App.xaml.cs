@@ -47,6 +47,7 @@ public partial class App : Application
             if (!_flyout.IsOpen || Interlocked.Exchange(ref _refreshQueued, true)) return;
             dispatcher.TryEnqueue(() => { _refreshQueued = false; _flyout.Refresh(); });
         };
+        _service.LinkFailed += Log;
 #if DEBUG
         _service.Trace += Log;
         _service.Changed += () => Log($"status {_service.Status}");
@@ -131,6 +132,7 @@ public partial class App : Application
             "charging" => (LinkStatus.Connected, Connected(45, anc, charging: true)),
             "notworn" => (LinkStatus.Connected, Connected(87, anc) with { Worn = false }),
             "low" => (LinkStatus.Connected, Connected(12, anc, eq: 0x30)),
+            "inuse" => (LinkStatus.InUse, new HeadsetState()),
             _ => (LinkStatus.Searching, new HeadsetState()),
         };
         _service.SetDemo(status, state);
