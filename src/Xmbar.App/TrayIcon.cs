@@ -45,12 +45,12 @@ sealed class TrayIcon : IDisposable
         var device = name ?? "WH-1000XM6";
         _tip = status switch
         {
-            LinkStatus.Connected when battery is { } b => $"{device}\n{b.Level}% battery{(b.Charging ? ", charging" : "")}",
-            LinkStatus.Connected => device,
-            LinkStatus.Connecting => $"{device}\nConnecting\u2026",
-            _ => $"{device}\nDisconnected",
+            // Idle and Connecting mean the headset is on this PC; the link only opens with the flyout.
+            LinkStatus.Searching => $"{device}\nDisconnected",
+            _ when battery is { } b => $"{device}\n{b.Level}% battery{(b.Charging ? ", charging" : "")}",
+            _ => device,
         };
-        _dim = status != LinkStatus.Connected;
+        _dim = status == LinkStatus.Searching;
         Modify();
     }
 

@@ -48,7 +48,8 @@ public partial class App : Application
             _flyout.Refresh();
         });
 #if DEBUG
-        _service.Trace += s => System.Diagnostics.Debug.WriteLine(s);
+        _service.Trace += s => Log(s);
+        _service.Changed += () => Log($"status {_service.Status} battery {_service.State.Battery?.Level}");
 #endif
         _tray.Update(_service.Status, _service.DeviceName, null);
 

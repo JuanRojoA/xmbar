@@ -76,11 +76,16 @@ public sealed partial class FlyoutWindow : Window
 
     void Show()
     {
+        _service.Hold(true);
         Refresh();
         PlaceAboveTaskbar();
         AppWindow.Show(true);
         Activate();
+        // Activate() alone loses to the foreground lock (e.g. after autostart); the tray click
+        // grants this process foreground rights, so claim them explicitly.
+        Native.SetForegroundWindow(Hwnd);
         _visible = true;
+        WatchForeground(true);
         ShowStoryboard.Begin();
         AncButton.Focus(FocusState.Pointer); // keeps Esc working without a focus ring
     }
@@ -90,7 +95,34 @@ public sealed partial class FlyoutWindow : Window
         if (!_visible) return;
         _visible = false;
         _hiddenAt = DateTime.UtcNow;
+        WatchForeground(false);
         AppWindow.Hide();
+        _service.Hold(false);
+    }
+
+    IntPtr Hwnd => Win32Interop.GetWindowFromWindowId(AppWindow.Id);
+
+    // Backstop for Deactivated: hide whenever another window takes the foreground, even if
+    // this one never got activated (clicks on the desktop or taskbar included).
+    IntPtr _fgHook;
+    Native.WinEventProc? _fgProc;
+
+    void WatchForeground(bool on)
+    {
+        if (on && _fgHook == IntPtr.Zero && !Pinned)
+        {
+            _fgProc ??= (_, _, hwnd, _, _, _, _) =>
+            {
+                if (_visible && hwnd != Hwnd && Native.GetAncestor(hwnd, Native.GA_ROOTOWNER) != Hwnd) Hide();
+            };
+            _fgHook = Native.SetWinEventHook(Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_FOREGROUND,
+                IntPtr.Zero, _fgProc, 0, 0, Native.WINEVENT_OUTOFCONTEXT);
+        }
+        else if (!on && _fgHook != IntPtr.Zero)
+        {
+            Native.UnhookWinEvent(_fgHook);
+            _fgHook = IntPtr.Zero;
+        }
     }
 
     int _animFrom, _animTo, _animX, _animBottom, _animW;
@@ -170,6 +202,8 @@ public sealed partial class FlyoutWindow : Window
             var connected = _service.Status == LinkStatus.Connected;
             DeviceText.Text = _service.DeviceName ?? "WH-1000XM6";
 
+            var connecting = _service.Status == LinkStatus.Connecting
+                || (_service.Status == LinkStatus.Idle && _visible); // about to connect
             // Header right side: battery when connected, a ring while connecting, a word otherwise.
             var battery = connected ? state.Battery : null;
             BatteryPanel.Visibility = battery is null ? Visibility.Collapsed : Visibility.Visible;
@@ -178,12 +212,12 @@ public sealed partial class FlyoutWindow : Window
                 BatteryText.Text = $"{battery.Level}%";
                 BatteryIcon.Glyph = BatteryGlyph(battery);
             }
-            var connecting = _service.Status == LinkStatus.Connecting;
             ConnectingRing.IsActive = connecting;
             ConnectingRing.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
             StatusText.Text = "Disconnected";
             StatusText.Visibility = _service.Status == LinkStatus.Searching ? Visibility.Visible : Visibility.Collapsed;
-            Controls.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+            // While reconnecting, the last link's state stands in; commands wait for the link.
+            Controls.Visibility = connected || (connecting && _service.HasState) ? Visibility.Visible : Visibility.Collapsed;
 
             var nc = state.NoiseControl;
             AncButton.IsChecked = nc?.Mode == NoiseMode.NoiseCancelling;
