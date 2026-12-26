@@ -60,6 +60,8 @@ public partial class App : Application
             _tray.Quit += Quit;
             _tray.Cycle += modes => Popup().Cycle(modes);
             _tray.OpenShortcut += OpenShortcut;
+            _tray.LowBattery += level => LowBatteryToast.Show(_service.DeviceName ?? "WH-1000XM6", level,
+                clicked: () => dispatcher.TryEnqueue(() => { if (!_flyout.IsOpen) _flyout.Toggle(null); }));
             _idle = dispatcher.CreateTimer();
             _idle.Interval = Idle;
             _idle.IsRepeating = false;

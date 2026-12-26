@@ -27,6 +27,9 @@ static partial class Ipc
     /// </summary>
     public const uint ShortcutChanged = 0x8000 + 15;
 
+    /// <summary>Tray → flyout: notify that the battery is low; wParam is the level.</summary>
+    public const uint LowBattery = 0x8000 + 16;
+
     public const uint WM_COPYDATA = 0x004A;
 
     [StructLayout(LayoutKind.Sequential)]

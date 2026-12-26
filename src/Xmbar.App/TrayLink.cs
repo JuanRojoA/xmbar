@@ -12,6 +12,7 @@ sealed unsafe class TrayLink
 
     public event Action<PointInt32>? Toggle;
     public event Action<uint>? Cycle;
+    public event Action<int>? LowBattery;
     public event Action? OpenShortcut, Quit;
 
     public TrayLink(nint tray)
@@ -43,6 +44,9 @@ sealed unsafe class TrayLink
                 return 0;
             case Ipc.Cycle:
                 _current?.Cycle?.Invoke((uint)wParam);
+                return 0;
+            case Ipc.LowBattery:
+                _current?.LowBattery?.Invoke((int)wParam);
                 return 0;
             case Ipc.OpenShortcut:
                 _current?.OpenShortcut?.Invoke();

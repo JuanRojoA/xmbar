@@ -6,16 +6,19 @@ using static Xmbar.Tray.Native;
 static unsafe class Program
 {
     const int CmdAutostart = 1, CmdExit = 2, CmdShortcut = 3, HotKeyId = 1;
-    const nuint SettleTimer = 1, DwellTimer = 2, BatteryTimer = 3; // all one-shot
+    const nuint SettleTimer = 1, DwellTimer = 2, BatteryTimer = 3, LowTimer = 4; // all one-shot
     const uint SettleMs = 1000, DwellMs = 80;
     // Keeps the gauge honest while connected. The XM6 loses about 1% in 20 minutes, and the
     // generous tolerance lets Windows fold the wake-up into one that was happening anyway.
     const uint BatteryMs = 10 * 60_000, BatteryToleranceMs = 2 * 60_000;
+    const int LowBattery = 20, Recharged = 30;
+    const uint LowMs = 30_000;
 
     static nint _hwnd;
     static uint _taskbarCreated;
     static long _hoverRefreshed;
     static bool _dwelling;
+    static bool _lowPending, _lowNotified;
     static TrayIcon _icon = null!;
     static BluetoothWatch _bluetooth = null!;
     static FlyoutHost _flyout = null!;
@@ -69,6 +72,27 @@ static unsafe class Program
         UpdateIcon();
         if (_bluetooth.Connected) SetCoalescableTimer(_hwnd, BatteryTimer, BatteryMs, 0, BatteryToleranceMs);
         else KillTimer(_hwnd, BatteryTimer);
+        WatchLowBattery();
+    }
+
+    /// <summary>One notification per discharge.</summary>
+    static void WatchLowBattery(bool confirmed = false)
+    {
+        if (_bluetooth.Battery is not (> 0 and var level)) { _lowPending = false; return; }
+        if (level >= Recharged) _lowNotified = false;
+        if (level > LowBattery) _lowPending = false;
+        else if (!_lowNotified && confirmed)
+        {
+            _lowNotified = true;
+            // The flyout sends it: that takes WinRT, which this process does without.
+            _flyout.Post(_bluetooth.Address, Ipc.LowBattery, level);
+        }
+        else if (!_lowNotified && !_lowPending)
+        {
+            // Just after connecting, Windows may still have the level from before a charge.
+            _lowPending = true;
+            SetTimer(_hwnd, LowTimer, LowMs, 0);
+        }
     }
 
     [UnmanagedCallersOnly]
@@ -99,6 +123,12 @@ static unsafe class Program
             case WM_TIMER:
                 KillTimer(hwnd, (nuint)wParam);
                 if ((nuint)wParam is SettleTimer or BatteryTimer) Refresh();
+                else if ((nuint)wParam == LowTimer)
+                {
+                    Refresh();
+                    WatchLowBattery(confirmed: _lowPending);
+                    _lowPending = false;
+                }
                 else if (_dwelling)
                 {
                     _dwelling = false;
