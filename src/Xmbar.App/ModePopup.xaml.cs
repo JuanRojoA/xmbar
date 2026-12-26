@@ -149,6 +149,7 @@ public sealed partial class ModePopup : Window
         Place();
         AppWindow.Show(false);
         ShowStoryboard.Begin();
+        if (!Tween.Enabled) ShowStoryboard.SkipToFill();
     }
 
     void Place()

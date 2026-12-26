@@ -18,6 +18,7 @@ public sealed partial class FlyoutWindow : Window
 
     readonly HeadsetService _service;
     readonly DispatcherQueueTimer _levelTimer;
+    readonly Tween _height, _ambient, _battery;
     DateTime _hiddenAt;
     static readonly bool Pinned = Environment.GetCommandLineArgs().Contains("--pin"); // screenshots
     bool _updating;
@@ -27,12 +28,19 @@ public sealed partial class FlyoutWindow : Window
     {
         _service = service;
         InitializeComponent();
+        _height = new(250, h => AppWindow.MoveAndResize(new RectInt32(_x, _bottom - (int)Math.Round(h), _width, (int)Math.Round(h))));
+        _ambient = new(250, ShowAmbient);
+        _battery = new(400, level =>
+        {
+            BatteryFill.Width = 19 * level / 100;
+            BatteryText.Text = $"{Math.Round(level)}%";
+        });
         LevelSlider.ValueChanged += LevelSlider_ValueChanged;
         // Root's height is its content's; the window follows it, animated, bottom edge fixed.
         Root.SizeChanged += (_, e) =>
         {
             if (_visible && Math.Abs(e.NewSize.Height - e.PreviousSize.Height) > 0.5)
-                SetBounds(e.NewSize.Height, animate: true);
+                SetBounds(e.NewSize.Height, animate: !_ambient.Running); // already moving with the options
         };
 
         SystemBackdrop = new DesktopAcrylicBackdrop();
@@ -45,6 +53,11 @@ public sealed partial class FlyoutWindow : Window
         AppWindow.SetPresenter(presenter);
         AppWindow.IsShownInSwitchers = false;
         AppWindow.Title = "xmbar";
+        // While the window grows, its content is a frame behind; have Mica there, close to the panel's color, not black.
+        const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20, DWMWA_SYSTEMBACKDROP_TYPE = 38, DWMSBT_MAINWINDOW = 2;
+        Native.DwmExtendFrameIntoClientArea(Hwnd, new Native.MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 });
+        Native.DwmSetWindowAttribute(Hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, Root.ActualTheme == ElementTheme.Dark ? 1 : 0, 4);
+        Native.DwmSetWindowAttribute(Hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_MAINWINDOW, 4);
 
         foreach (var (id, _, label) in EqPresets.Xm6) EqBox.Items.Add(new ComboBoxItem { Content = label, Tag = id });
 
@@ -91,8 +104,12 @@ public sealed partial class FlyoutWindow : Window
         _visible = true;
         WatchForeground(true);
         ShowStoryboard.Begin();
-        AncButton.Focus(FocusState.Pointer); // keeps Esc working without a focus ring
+        if (!Tween.Enabled) ShowStoryboard.SkipToFill();
+        FocusMode();
     }
+
+    /// <summary>Lets the arrow keys work at once; there's no focus ring until a key is pressed.</summary>
+    void FocusMode() => (Array.Find(Modes, m => m.IsChecked == true) ?? AncButton).Focus(FocusState.Pointer);
 
     void Hide()
     {
@@ -130,10 +147,7 @@ public sealed partial class FlyoutWindow : Window
         }
     }
 
-    int _animFrom, _animTo, _animX, _animBottom, _animW;
-    readonly System.Diagnostics.Stopwatch _animClock = new();
-    bool _animating;
-    static readonly TimeSpan AnimDuration = TimeSpan.FromMilliseconds(220);
+    int _x, _bottom, _width;
 
     double Scale => Root.XamlRoot?.RasterizationScale is > 0 and var s
         ? s : Native.GetDpiForWindow(Win32Interop.GetWindowFromWindowId(AppWindow.Id)) / 96.0;
@@ -162,39 +176,18 @@ public sealed partial class FlyoutWindow : Window
         var x = work.X + work.Width - margin - (w - chromeW / 2);
         var bottom = work.Y + work.Height - margin + chromeH;
 
-        if (!animate)
-        {
-            StopAnimation();
-            AppWindow.MoveAndResize(new RectInt32(x, bottom - h, w, h));
-            return;
-        }
-        _animFrom = AppWindow.Size.Height;
-        _animTo = h;
-        _animX = x;
-        _animW = w;
-        _animBottom = bottom;
-        _animClock.Restart();
-        if (!_animating)
-        {
-            _animating = true;
-            CompositionTarget.Rendering += OnAnimationFrame;
-        }
+        (_x, _bottom, _width) = (x, bottom, w);
+        _height.To(h, animate);
     }
 
-    void OnAnimationFrame(object? sender, object e)
+    /// <summary>Opens the ambient options to <paramref name="shown"/>, 0 to 1.</summary>
+    void ShowAmbient(double shown)
     {
-        var t = Math.Min(1, _animClock.Elapsed / AnimDuration);
-        var eased = t >= 1 ? 1 : 1 - Math.Pow(2, -10 * t); // exponential ease-out
-        var h = (int)Math.Round(_animFrom + (_animTo - _animFrom) * eased);
-        AppWindow.MoveAndResize(new RectInt32(_animX, _animBottom - h, _animW, h));
-        if (t >= 1) StopAnimation();
-    }
-
-    void StopAnimation()
-    {
-        if (!_animating) return;
-        _animating = false;
-        CompositionTarget.Rendering -= OnAnimationFrame;
+        const double height = 80; // two rows
+        AmbientHost.Visibility = shown > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AmbientHost.Height = height * shown;
+        AmbientHost.Opacity = shown;
+        AmbientClip.Rect = new Windows.Foundation.Rect(0, 0, Root.Width, height * shown);
     }
 
     /// <summary>Re-reads the service state into the controls.</summary>
@@ -214,51 +207,100 @@ public sealed partial class FlyoutWindow : Window
             BatteryPanel.Visibility = battery is null ? Visibility.Collapsed : Visibility.Visible;
             if (battery is not null)
             {
-                BatteryText.Text = $"{battery.Level}%";
-                BatteryIcon.Glyph = BatteryGlyph(battery);
+                _battery.To(battery.Level, animate: _visible && _batteryShown);
+                ChargingIcon.Visibility = battery.Charging ? Visibility.Visible : Visibility.Collapsed;
             }
+            _batteryShown = battery is not null;
             WornText.Visibility = state.Worn == false ? Visibility.Visible : Visibility.Collapsed;
             ConnectingRing.IsActive = connecting;
             ConnectingRing.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
             StatusText.Text = "Disconnected";
             StatusText.Visibility = _service.Status == LinkStatus.Searching ? Visibility.Visible : Visibility.Collapsed;
             // While reconnecting, the last link's state stands in; commands wait for the link.
+            var hadControls = Controls.Visibility == Visibility.Visible;
             Controls.Visibility = connected || (connecting && _service.HasState) ? Visibility.Visible : Visibility.Collapsed;
 
             var nc = state.NoiseControl;
-            AncButton.IsChecked = nc?.Mode == NoiseMode.NoiseCancelling;
-            AmbientButton.IsChecked = nc?.Mode == NoiseMode.Ambient;
-            OffButton.IsChecked = nc?.Mode == NoiseMode.Off;
+            ShowMode(_wanted ?? nc?.Mode);
+            if (_visible && !hadControls && Controls.Visibility == Visibility.Visible)
+                DispatcherQueue.TryEnqueue(FocusMode); // once laid out, or it can't take focus
             if (nc is not null)
             {
                 LevelSlider.Value = Math.Clamp(nc.AmbientLevel, 1, 20);
                 LevelText.Text = ((int)LevelSlider.Value).ToString();
                 VoiceSwitch.IsOn = nc.FocusOnVoice;
             }
-            var ambientVisible = nc?.Mode == NoiseMode.Ambient ? Visibility.Visible : Visibility.Collapsed;
-            if (ambientVisible == Visibility.Visible && AmbientPanel.Visibility == Visibility.Collapsed && _visible)
-                AmbientFadeIn.Begin();
-            AmbientPanel.Visibility = ambientVisible;
-
             EqBox.SelectedIndex = state.Equalizer is { } eq ? EqPresets.IndexOf(eq.Preset) : -1;
             DseeSwitch.IsOn = state.Dsee == true;
             StcSwitch.IsOn = state.SpeakToChat == true;
-
         }
         finally { _updating = false; }
     }
 
-    static string BatteryGlyph(Battery b)
+    bool _batteryShown;
+
+    // --- Noise control
+
+    RadioButton[] Modes => [AncButton, AmbientButton, OffButton];
+    static readonly NoiseMode[] ModeOrder = [NoiseMode.NoiseCancelling, NoiseMode.Ambient, NoiseMode.Off];
+
+    NoiseMode? _wanted; // picked here, not yet confirmed by the headset
+    bool _sending;
+
+    void ShowMode(NoiseMode? mode)
     {
-        var step = Math.Clamp((int)Math.Round(b.Level / 10.0), 0, 10);
-        if (b.Charging) return step == 10 ? "\uEA93" : ((char)(0xE85A + step)).ToString();
-        return step == 10 ? "\uE83F" : ((char)(0xE850 + step)).ToString();
+        var selected = mode is { } m ? Array.IndexOf(ModeOrder, m) : -1;
+        var buttons = Modes;
+        for (var i = 0; i < buttons.Length; i++)
+        {
+            buttons[i].IsChecked = i == selected;
+            buttons[i].IsTabStop = i == Math.Max(0, selected);
+        }
+        _ambient.To(mode == NoiseMode.Ambient ? 1 : 0, animate: _visible);
+
+        // Nothing to slide from before the first mode is known.
+        var slide = _visible && Tween.Enabled && Thumb.Visibility == Visibility.Visible;
+        Thumb.Visibility = selected < 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (selected < 0) return;
+        var x = selected * (Root.Width - Root.Padding.Left - Root.Padding.Right - ModeGroup.Padding.Left - ModeGroup.Padding.Right) / buttons.Length;
+        if (ThumbSlide.To == x) return;
+        ThumbSlide.To = x;
+        ThumbStoryboard.Begin();
+        if (!slide) ThumbStoryboard.SkipToFill();
     }
 
-    async void Mode_Click(object sender, RoutedEventArgs e)
+    void Mode_Click(object sender, RoutedEventArgs e) => Pick(ModeOrder[Array.IndexOf(Modes, (RadioButton)sender)]);
+
+    void ModeGroup_KeyDown(object sender, KeyRoutedEventArgs e)
     {
-        var mode = Enum.Parse<NoiseMode>((string)((FrameworkElement)sender).Tag);
-        await _service.RunAsync(h => h.SetNoiseModeAsync(mode));
+        var step = e.Key switch
+        {
+            Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Up => -1,
+            Windows.System.VirtualKey.Right or Windows.System.VirtualKey.Down => 1,
+            _ => 0,
+        };
+        if (step == 0) return;
+        e.Handled = true;
+        var buttons = Modes;
+        var at = Math.Max(0, Array.FindIndex(buttons, b => b.IsChecked == true));
+        var next = (at + step + buttons.Length) % buttons.Length;
+        Pick(ModeOrder[next]);
+        buttons[next].Focus(FocusState.Keyboard);
+    }
+
+    /// <summary>Shows the mode at once and sends it; of several quick picks only the last matters.</summary>
+    async void Pick(NoiseMode mode)
+    {
+        _wanted = mode;
+        Refresh();
+        if (_sending) return;
+        _sending = true;
+        while (_wanted is { } next)
+        {
+            await _service.RunAsync(h => h.SetNoiseModeAsync(next));
+            if (_wanted == next) _wanted = null;
+        }
+        _sending = false;
         Refresh();
     }
 

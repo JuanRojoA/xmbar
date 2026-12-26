@@ -47,4 +47,6 @@ static unsafe partial class Native
     [LibraryImport("user32")] public static partial int SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
     [LibraryImport("comctl32")] public static partial int SetWindowSubclass(nint hwnd, delegate* unmanaged<nint, uint, nint, nint, nuint, nuint, nint> proc, nuint id, nuint data);
     [LibraryImport("comctl32")] public static partial nint DefSubclassProc(nint hwnd, uint msg, nint wParam, nint lParam);
+    public struct MARGINS { public int Left, Right, Top, Bottom; }
+    [LibraryImport("dwmapi")] public static partial int DwmExtendFrameIntoClientArea(nint hwnd, in MARGINS margins);
 }

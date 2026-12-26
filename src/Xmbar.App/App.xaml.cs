@@ -111,6 +111,17 @@ public partial class App : Application
             SpeakToChat = false,
         };
         var anc = new NoiseControl(NoiseMode.NoiseCancelling, 12, false);
+        if (demo == "motion")
+        {
+            HeadsetState[] loop = [Connected(87, anc), Connected(34, new NoiseControl(NoiseMode.Ambient, 12, true)), Connected(87, anc with { Mode = NoiseMode.Off }), Connected(34, new NoiseControl(NoiseMode.Ambient, 12, true))];
+            var at = 0;
+            var timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(1200);
+            timer.Tick += (_, _) => _service.SetDemo(LinkStatus.Connected, loop[++at % loop.Length]);
+            timer.Start();
+            _service.SetDemo(LinkStatus.Connected, loop[0]);
+            return;
+        }
         var (status, state) = demo switch
         {
             "connecting" => (LinkStatus.Connecting, new HeadsetState()),
