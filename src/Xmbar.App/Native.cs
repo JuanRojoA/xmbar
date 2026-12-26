@@ -43,4 +43,8 @@ static unsafe partial class Native
     [LibraryImport("user32")] public static partial nint CallNextHookEx(nint hook, int code, nint wParam, nint lParam);
     [LibraryImport("user32")] public static partial short GetAsyncKeyState(int key);
     [LibraryImport("user32")] public static partial void keybd_event(byte key, byte scan, uint flags, nint extra);
+    [LibraryImport("dwmapi")] public static partial int DwmSetWindowAttribute(nint hwnd, int attribute, in int value, int size);
+    [LibraryImport("user32")] public static partial int SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
+    [LibraryImport("comctl32")] public static partial int SetWindowSubclass(nint hwnd, delegate* unmanaged<nint, uint, nint, nint, nuint, nuint, nint> proc, nuint id, nuint data);
+    [LibraryImport("comctl32")] public static partial nint DefSubclassProc(nint hwnd, uint msg, nint wParam, nint lParam);
 }

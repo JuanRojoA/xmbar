@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
@@ -32,18 +33,33 @@ public sealed partial class ModePopup : Window
         presenter.IsMaximizable = false;
         presenter.IsMinimizable = false;
         presenter.IsAlwaysOnTop = true;
-        presenter.SetBorderAndTitleBar(true, false);
+        // No frame: its invisible resize margin sometimes showed after moving to another screen.
+        presenter.SetBorderAndTitleBar(false, false);
         AppWindow.SetPresenter(presenter);
         AppWindow.IsShownInSwitchers = false;
 
         const int GWL_EXSTYLE = -20;
         const nint NoActivate = 0x08000000, Transparent = 0x20, Layered = 0x80000;
         Native.SetWindowLongPtr(Hwnd, GWL_EXSTYLE, Native.GetWindowLongPtr(Hwnd, GWL_EXSTYLE) | NoActivate | Transparent | Layered);
+        unsafe { Native.SetWindowSubclass(Hwnd, &WndProc, 1, 0); }
+        Native.SetWindowPos(Hwnd, 0, 0, 0, 0, 0, 0x37 /* recalculate the frame, nothing else */);
+
+        // Windows still draws the usual rounded corners, border and shadow.
+        const int DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2;
+        Native.DwmSetWindowAttribute(Hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, 4);
 
         _hide = DispatcherQueue.CreateTimer();
         _hide.Interval = TimeSpan.FromMilliseconds(1600);
         _hide.IsRepeating = false;
         _hide.Tick += (_, _) => Hide();
+    }
+
+    // The presenter still leaves a thin dialog frame; make the content the whole window.
+    [UnmanagedCallersOnly]
+    static nint WndProc(nint hwnd, uint msg, nint wParam, nint lParam, nuint id, nuint data)
+    {
+        const uint WM_NCCALCSIZE = 0x0083;
+        return msg == WM_NCCALCSIZE && wParam != 0 ? 0 : Native.DefSubclassProc(hwnd, msg, wParam, lParam);
     }
 
     nint Hwnd => Win32Interop.GetWindowFromWindowId(AppWindow.Id);
