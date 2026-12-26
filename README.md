@@ -55,7 +55,7 @@ xmbar keeps its settings in `HKCU\Software\xmbar`, and the battery history and a
 ./check.ps1 -Coverage  # says how much the tests run
 ```
 
-[CSharpier](https://csharpier.com) decides the layout of C#, XAML and project files, and `.editorconfig` the conventions. Every warning is an error.
+[CSharpier](https://csharpier.com) decides the layout of C#, XAML and project files, and `.editorconfig` the conventions. Every warning is an error. The first `./check.ps1` in a clone also turns on a Git hook that stops commits with files laid out differently.
 
 The UI can be looked at without a headset. Build with `./install.ps1 -BuildOnly` and run `artifacts\App\xmbar-flyout.exe` with
 

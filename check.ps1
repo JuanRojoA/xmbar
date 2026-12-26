@@ -12,6 +12,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Push-Location $PSScriptRoot
 try {
+    git config core.hooksPath .githooks # checks the layout on every commit; a clone starts without it
     dotnet tool restore --verbosity quiet
     dotnet csharpier ($Fix ? 'format' : 'check') .
     dotnet build Xmbar.slnx --verbosity quiet -nologo

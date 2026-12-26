@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stops a commit with files CSharpier would lay out differently. check.ps1 turns this hook on.
+# Only looks at what's being committed, to stay quick; the build and the tests are check.ps1's.
+git diff --cached --name-only --diff-filter=ACMR -z -- \
+    '*.cs' '*.xaml' '*.csproj' '*.props' '*.slnx' '*.config' '*.manifest' |
+    xargs -0 -r dotnet csharpier check || {
+    echo "Lay the code out with ./check.ps1 -Fix, or dotnet csharpier format ., and stage it again." >&2
+    exit 1
+}
