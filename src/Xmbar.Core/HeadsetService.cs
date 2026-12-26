@@ -39,6 +39,7 @@ public sealed class HeadsetService : IAsyncDisposable
     Headset? _headset;
     BluetoothDevice? _device;
     int _consecutiveTimeouts;
+    volatile int _commands;       // running or waiting for the link
     volatile bool _held;
     HeadsetState? _last;          // state of the last link, shown while reconnecting
     ulong _address;
@@ -152,6 +153,10 @@ public sealed class HeadsetService : IAsyncDisposable
                 await using var headset = await Headset.ConnectAsync(device, Trace, limit.Token, State.NoiseControl);
                 _headset = headset;
                 _consecutiveTimeouts = 0;
+                // Commands waiting for the link go first: with the headset busy streaming from a
+                // phone, reading the settings takes over a second.
+                _linked.TrySetResult();
+                while (_commands > 0 && headset.IsConnected) await Task.Delay(20, _cts.Token);
 
                 var closed = new TaskCompletionSource();
                 headset.Disconnected += () => closed.TrySetResult();
@@ -162,7 +167,6 @@ public sealed class HeadsetService : IAsyncDisposable
                 if (!headset.IsConnected) throw new SonyDisconnectedException("Link closed while reading settings");
                 failures = 0;
                 SetStatus(LinkStatus.Connected);
-                _linked.TrySetResult();
 
                 var lastPoll = DateTime.UtcNow;
                 while (!closed.Task.IsCompleted && !_cts.IsCancellationRequested)
@@ -258,6 +262,13 @@ public sealed class HeadsetService : IAsyncDisposable
 
     /// <summary>Runs a command on the live link. Returns false when there is no link or it failed.</summary>
     public async Task<bool> RunAsync(Func<Headset, Task> action)
+    {
+        Interlocked.Increment(ref _commands);
+        try { return await RunOnLinkAsync(action); }
+        finally { Interlocked.Decrement(ref _commands); }
+    }
+
+    async Task<bool> RunOnLinkAsync(Func<Headset, Task> action)
     {
         // A command sent while the link is still opening waits for it, unless it's in use.
         var linked = _linked.Task; // before the status, or going in use in between would be missed
