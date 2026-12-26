@@ -69,6 +69,7 @@ public sealed class Headset : IAsyncDisposable
         await Try(GetEqualizerAsync);
         await Try(GetDseeAsync);
         await Try(GetSpeakToChatAsync);
+        await Try(GetDevicesAsync);
         if (codec) await Try(GetCodecAsync);
         return State;
 
@@ -185,6 +186,33 @@ public sealed class Headset : IAsyncDisposable
         Update(State with { SpeakToChat = on });
     }
 
+    // Connected devices, on command table 2: 36 02 -> 37 02 <n> n*(<address, 17 ascii> <slot, 0 = not
+    // connected> <class, 3 bytes> <len> <name>) <slot playing>; notifies 39 02 with the same.
+    // From mos9527/SonyHeadphonesClient by way of pkhr/multipoint-switcher.
+    public async Task<IReadOnlyList<ConnectedDevice>> GetDevicesAsync()
+    {
+        var r = await _session.RequestAsync([0x36, 0x02], 0x37, 0x02, type: DataType.DataMdrNo2);
+        var devices = ParseDevices(r.Payload) ?? throw new SonyException("Malformed device list");
+        Update(State with { Devices = devices });
+        return devices;
+    }
+
+    // 3c 01 <address> -> 3d 01 <0 = done> <address>
+    public async Task PlayFromAsync(string address)
+    {
+        var r = await _session.RequestAsync([0x3c, 0x01, .. System.Text.Encoding.ASCII.GetBytes(address)], 0x3d, 0x01, type: DataType.DataMdrNo2);
+        var result = r.Payload.Length > 2 ? r.Payload[2] : 0xff;
+        if (result != 0) throw new SonyException(result switch
+        {
+            0x02 => "Can't switch devices during a call",
+            0x03 => "That device has no audio connection to the headset",
+            0x04 => "Can't switch devices while the voice assistant is active",
+            _ => $"The headset refused to switch devices (0x{result:x2})",
+        });
+        if (State.Devices is { } devices)
+            Update(State with { Devices = [.. devices.Select(d => d with { Playing = d.Address == address })] });
+    }
+
     // Codec: 12 02 -> 13 02 <code>
     public async Task<string?> GetCodecAsync()
     {
@@ -215,6 +243,12 @@ public sealed class Headset : IAsyncDisposable
     {
         var p = frame.Payload;
         if (p.Length == 0) return;
+        if (frame.Type == DataType.DataMdrNo2) // its opcodes mean other things
+        {
+            if (p[0] is 0x37 or 0x39 && ParseDevices(p) is { } devices) Update(State with { Devices = devices }, notify: true);
+            else UnknownNotification?.Invoke(frame);
+            return;
+        }
         switch (p[0])
         {
             case 0x23 or 0x25 when ParseBattery(p) is { } b:
@@ -260,6 +294,23 @@ public sealed class Headset : IAsyncDisposable
             : State.NoiseControl?.Mode is { } last and not NoiseMode.Ambient ? last
             : NoiseMode.Unknown;
         return new NoiseControl(mode, p[6], p[5] != 0);
+    }
+
+    static List<ConnectedDevice>? ParseDevices(byte[] p)
+    {
+        const int addressLength = 17, fixedLength = addressLength + 1 + 3 + 1;
+        if (p.Length < 3 || p[1] != 0x02) return null;
+        var found = new List<(string Address, string Name, byte Slot)>();
+        var at = 3;
+        for (var i = 0; i < p[2]; i++)
+        {
+            if (at + fixedLength > p.Length || at + fixedLength + p[at + fixedLength - 1] > p.Length) return null;
+            var name = p.AsSpan(at + fixedLength, p[at + fixedLength - 1]);
+            found.Add((System.Text.Encoding.ASCII.GetString(p, at, addressLength), System.Text.Encoding.UTF8.GetString(name), p[at + addressLength]));
+            at += fixedLength + name.Length;
+        }
+        var playing = at < p.Length ? p[at] : 0;
+        return [.. found.Where(d => d.Slot != 0).Select(d => new ConnectedDevice(d.Address, d.Name, d.Slot == playing))];
     }
 
     static Equalizer? ParseEqualizer(byte[] p)

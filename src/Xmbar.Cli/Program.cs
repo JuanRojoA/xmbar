@@ -16,7 +16,9 @@ if (argList.Count == 0 || argList[0] is "-h" or "--help" or "help")
           eq bands b1..b10         raw 0-12 (6 = flat)
           dsee on|off
           stc on|off               speak-to-chat
+          play <name>              play from that connected device
           raw <hex>                send payload, print replies for 3 s
+          raw2 <hex>               same, on command table 2
           watch                    print notifications until Ctrl+C
         """);
     return 0;
@@ -47,6 +49,7 @@ try
             Console.WriteLine($"  eq        {(s.Equalizer is { } e ? $"{e.PresetName} [{string.Join(' ', e.Bands)}]" : "?")}");
             Console.WriteLine($"  dsee      {OnOff(s.Dsee)}");
             Console.WriteLine($"  stc       {OnOff(s.SpeakToChat)}");
+            foreach (var d in s.Devices ?? []) Console.WriteLine($"  device    {d.Name}{(d.Playing ? " (playing)" : "")}");
             Console.WriteLine($"  codec     {s.Codec ?? "?"}");
             Console.WriteLine($"  firmware  {await Safe(hs.GetFirmwareAsync) ?? "?"}");
             break;
@@ -93,7 +96,15 @@ try
             Console.WriteLine($"stc {OnOff(await hs.GetSpeakToChatAsync())}");
             break;
 
-        case "raw":
+        case "play":
+            var devices = await hs.GetDevicesAsync();
+            var to = devices.FirstOrDefault(d => d.Name.Contains(Arg(1), StringComparison.OrdinalIgnoreCase)) ?? throw new SonyException($"Not connected: {Arg(1)}");
+            await hs.PlayFromAsync(to.Address);
+            foreach (var d in await hs.GetDevicesAsync()) Console.WriteLine($"{d.Name}{(d.Playing ? " (playing)" : "")}");
+            break;
+
+        case "raw" or "raw2":
+            var table = argList[0] == "raw2" ? DataType.DataMdrNo2 : DataType.DataMdr;
             // "raw 66 19, wait 500, 68 19 01 01 00 00 0c 00 00, 66 19"
             var t0 = DateTime.Now;
             hs.Session.Notification += f => Console.WriteLine($"{(DateTime.Now - t0).TotalMilliseconds,6:0} <- {Hex.Format(f.Payload)}");
@@ -104,10 +115,10 @@ try
                 Console.WriteLine($"{(DateTime.Now - t0).TotalMilliseconds,6:0} -> {Hex.Format(bytes)}");
                 if (bytes[0] % 2 == 0 && bytes[0] is not (0x58 or 0x68 or 0xe8 or 0xf8 or 0x28))
                 {
-                    var reply = await hs.Session.RequestAsync(bytes, (byte)(bytes[0] + 1), bytes.Length > 1 ? bytes[1] : -1);
+                    var reply = await hs.Session.RequestAsync(bytes, (byte)(bytes[0] + 1), bytes.Length > 1 ? bytes[1] : -1, type: table);
                     Console.WriteLine($"{(DateTime.Now - t0).TotalMilliseconds,6:0} <= {Hex.Format(reply.Payload)}");
                 }
-                else await hs.Session.SendAsync(bytes);
+                else await hs.Session.SendAsync(bytes, type: table);
             }
             await Task.Delay(1500);
             break;

@@ -12,6 +12,10 @@ public sealed record Equalizer(int Preset, int[] Bands)
     public string PresetName => EqPresets.Name(Preset);
 }
 
+/// <summary>A computer or phone connected to the headset now.</summary>
+/// <param name="Playing">The one the headset plays from; with nothing playing, the last one.</param>
+public sealed record ConnectedDevice(string Address, string Name, bool Playing);
+
 public sealed record HeadsetState
 {
     public Battery? Battery { get; init; }
@@ -21,6 +25,8 @@ public sealed record HeadsetState
     public Equalizer? Equalizer { get; init; }
     public bool? Dsee { get; init; }
     public bool? SpeakToChat { get; init; }
+    /// <summary>Up to two (multipoint).</summary>
+    public IReadOnlyList<ConnectedDevice>? Devices { get; init; }
     public string? Codec { get; init; }
     public string? Firmware { get; init; }
 }

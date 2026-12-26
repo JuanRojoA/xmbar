@@ -54,6 +54,6 @@ static partial class Ipc
     public static unsafe string ReadState(nint lParam)
     {
         var data = (COPYDATASTRUCT*)lParam;
-        return data->Size is > 0 and <= 256 ? new string((char*)data->Ptr, 0, data->Size / 2) : "";
+        return data->Size is > 0 and <= 4096 ? new string((char*)data->Ptr, 0, data->Size / 2) : "";
     }
 }

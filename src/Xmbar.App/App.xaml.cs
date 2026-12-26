@@ -143,6 +143,8 @@ public partial class App : Application
             "charging" => (LinkStatus.Connected, Connected(45, anc, charging: true)),
             "notworn" => (LinkStatus.Connected, Connected(87, anc) with { Worn = false }),
             "low" => (LinkStatus.Connected, Connected(12, anc, eq: 0x30)),
+            "devices" => (LinkStatus.Connected, Connected(87, anc) with { Devices = [new("1", "JUAN-PC", false), new("2", "Juan\u2019s iPhone", true)] }),
+            "longnames" => (LinkStatus.Connected, Connected(87, new NoiseControl(NoiseMode.Ambient, 12, true)) with { Devices = [new("1", "DESKTOP-7QK2M4X-OFFICE", true), new("2", "Living room television", false)] }),
             "inuse" => (LinkStatus.InUse, new HeadsetState()),
             _ => (LinkStatus.Searching, new HeadsetState()),
         };

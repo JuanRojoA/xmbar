@@ -21,7 +21,7 @@ public sealed class ProtocolSession : IAsyncDisposable
     TaskCompletionSource? _ack;
     Pending? _pending;
 
-    sealed record Pending(byte Opcode, int Subtype, TaskCompletionSource<Frame> Reply);
+    sealed record Pending(DataType Type, byte Opcode, int Subtype, TaskCompletionSource<Frame> Reply);
 
     public event Action<Frame>? Notification;
     public event Action<string>? Trace;
@@ -124,7 +124,7 @@ public sealed class ProtocolSession : IAsyncDisposable
             if (_lastSeenSeq == frame.Sequence) return; // retransmission
             _lastSeenSeq = frame.Sequence;
 
-            if (_pending is { } p && Matches(frame, p.Opcode, p.Subtype))
+            if (_pending is { } p && Matches(frame, p.Type, p.Opcode, p.Subtype))
             {
                 p.Reply.TrySetResult(frame);
                 return;
@@ -135,8 +135,8 @@ public sealed class ProtocolSession : IAsyncDisposable
         Notification?.Invoke(frame);
     }
 
-    static bool Matches(Frame f, byte opcode, int subtype) =>
-        f.Payload.Length > 0 && f.Payload[0] == opcode &&
+    static bool Matches(Frame f, DataType type, byte opcode, int subtype) =>
+        f.Type == type && f.Payload.Length > 0 && f.Payload[0] == opcode &&
         (subtype < 0 || (f.Payload.Length > 1 && f.Payload[1] == subtype));
 
     async Task WriteFrameAsync(Frame frame)
@@ -146,7 +146,7 @@ public sealed class ProtocolSession : IAsyncDisposable
     }
 
     /// <summary>Sends a command and waits for the peer's ACK.</summary>
-    public async Task SendAsync(byte[] payload, TimeSpan? timeout = null)
+    public async Task SendAsync(byte[] payload, TimeSpan? timeout = null, DataType type = DataType.DataMdr)
     {
         await _requestLock.WaitAsync();
         try
@@ -155,7 +155,7 @@ public sealed class ProtocolSession : IAsyncDisposable
             byte seq;
             lock (_gate) { _ack = ack; seq = _nextSeq; _nextSeq ^= 1; }
             EnsureOpen();
-            await WriteFrameAsync(new Frame(DataType.DataMdr, seq, payload));
+            await WriteFrameAsync(new Frame(type, seq, payload));
             await Await(ack.Task, timeout, "ACK");
         }
         finally
@@ -166,7 +166,7 @@ public sealed class ProtocolSession : IAsyncDisposable
     }
 
     /// <summary>Sends a query and waits for the reply whose first bytes are opcode/subtype.</summary>
-    public async Task<Frame> RequestAsync(byte[] payload, byte replyOpcode, int replySubtype = -1, TimeSpan? timeout = null)
+    public async Task<Frame> RequestAsync(byte[] payload, byte replyOpcode, int replySubtype = -1, TimeSpan? timeout = null, DataType type = DataType.DataMdr)
     {
         await _requestLock.WaitAsync();
         try
@@ -178,18 +178,18 @@ public sealed class ProtocolSession : IAsyncDisposable
                 _ack = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 for (var node = _unmatched.First; node is not null; node = node.Next)
                 {
-                    if (Matches(node.Value, replyOpcode, replySubtype))
+                    if (Matches(node.Value, type, replyOpcode, replySubtype))
                     {
                         _unmatched.Remove(node);
                         break; // a stale buffered copy; still ask for a fresh one
                     }
                 }
-                _pending = new Pending(replyOpcode, replySubtype, reply);
+                _pending = new Pending(type, replyOpcode, replySubtype, reply);
                 seq = _nextSeq;
                 _nextSeq ^= 1;
             }
             EnsureOpen();
-            await WriteFrameAsync(new Frame(DataType.DataMdr, seq, payload));
+            await WriteFrameAsync(new Frame(type, seq, payload));
             return await Await(reply.Task, timeout, $"reply {replyOpcode:x2}");
         }
         finally

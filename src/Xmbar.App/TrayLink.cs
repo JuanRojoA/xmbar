@@ -1,3 +1,4 @@
+using System.Text;
 using System.Runtime.InteropServices;
 using Windows.Graphics;
 using Xmbar.Core;
@@ -68,13 +69,17 @@ sealed unsafe class TrayLink
     public void Save(HeadsetState s)
     {
         if (s.NoiseControl is not { } nc) return;
-        Ipc.SendState(_tray, string.Join(',', (int)nc.Mode, nc.AmbientLevel, Bit(nc.FocusOnVoice), s.Equalizer?.Preset ?? -1, Bit(s.Dsee == true), Bit(s.SpeakToChat == true)));
+        Ipc.SendState(_tray, string.Join(',', (int)nc.Mode, nc.AmbientLevel, Bit(nc.FocusOnVoice), s.Equalizer?.Preset ?? -1, Bit(s.Dsee == true), Bit(s.SpeakToChat == true), Pack(s.Devices)));
         static int Bit(bool b) => b ? 1 : 0;
+        // Hex: names can hold anything, and this ends up on a command line.
+        static string Pack(IReadOnlyList<ConnectedDevice>? devices) =>
+            Convert.ToHexString(Encoding.UTF8.GetBytes(string.Join('\n', (devices ?? []).Select(d => $"{Bit(d.Playing)}{d.Address}\t{d.Name}"))));
     }
 
     public static HeadsetState? Load(string? text)
     {
-        var v = text?.Split(',').Select(p => int.TryParse(p, out var n) ? n : -1).ToArray();
+        var parts = text?.Split(',');
+        var v = parts?.Take(6).Select(p => int.TryParse(p, out var n) ? n : -1).ToArray();
         if (v is not { Length: 6 } || v[0] is < 0 or > 2) return null;
         return new HeadsetState
         {
@@ -82,6 +87,17 @@ sealed unsafe class TrayLink
             Equalizer = v[3] < 0 ? null : new Equalizer(v[3], []),
             Dsee = v[4] == 1,
             SpeakToChat = v[5] == 1,
+            Devices = parts!.Length > 6 ? Unpack(parts[6]) : null,
         };
+
+        static ConnectedDevice[]? Unpack(string hex)
+        {
+            try
+            {
+                return [.. Encoding.UTF8.GetString(Convert.FromHexString(hex)).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(line => line.Split('\t', 2)).Select(d => new ConnectedDevice(d[0][1..], d[1], d[0][0] == '1'))];
+            }
+            catch (Exception ex) when (ex is FormatException or IndexOutOfRangeException) { return null; }
+        }
     }
 }

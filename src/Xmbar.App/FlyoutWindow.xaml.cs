@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Windows.Graphics;
 using Xmbar.Core;
 
@@ -234,6 +235,7 @@ public sealed partial class FlyoutWindow : Window
                 LevelText.Text = ((int)LevelSlider.Value).ToString();
                 VoiceSwitch.IsOn = nc.FocusOnVoice;
             }
+            ShowSources(state.Devices);
             EqBox.SelectedIndex = state.Equalizer is { } eq ? EqPresets.IndexOf(eq.Preset) : -1;
             DseeSwitch.IsOn = state.Dsee == true;
             StcSwitch.IsOn = state.SpeakToChat == true;
@@ -264,20 +266,32 @@ public sealed partial class FlyoutWindow : Window
         }
         _ambient.To(mode == NoiseMode.Ambient ? 1 : 0, animate: _visible);
 
-        // Nothing to slide from before the first mode is known.
-        var slide = _visible && Tween.Enabled && Thumb.Visibility == Visibility.Visible;
-        Thumb.Visibility = selected < 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (selected < 0) return;
-        var x = selected * (Root.Width - Root.Padding.Left - Root.Padding.Right - ModeGroup.Padding.Left - ModeGroup.Padding.Right) / buttons.Length;
-        if (ThumbSlide.To == x) return;
-        ThumbSlide.To = x;
-        ThumbStoryboard.Begin();
-        if (!slide) ThumbStoryboard.SkipToFill();
+        SlideThumb(Thumb, ThumbSlide, ThumbStoryboard, selected,
+            (Root.Width - Root.Padding.Left - Root.Padding.Right - ModeGroup.Padding.Left - ModeGroup.Padding.Right) / buttons.Length);
+    }
+
+    void SlideThumb(Grid thumb, DoubleAnimation move, Storyboard storyboard, int selected, double step)
+    {
+        // Nothing to slide from before the first choice is known.
+        var slide = _visible && Tween.Enabled && thumb.Visibility == Visibility.Visible;
+        thumb.Visibility = selected < 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (selected < 0 || move.To == selected * step) return;
+        move.To = selected * step;
+        storyboard.Begin();
+        if (!slide) storyboard.SkipToFill();
     }
 
     void Mode_Click(object sender, RoutedEventArgs e) => Pick(ModeOrder[Array.IndexOf(Modes, (RadioButton)sender)]);
 
     void ModeGroup_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (Step(e, Modes) is not { } next) return;
+        Pick(ModeOrder[next]);
+        Modes[next].Focus(FocusState.Keyboard);
+    }
+
+    /// <summary>The button an arrow key moves to, from the checked one; null for other keys.</summary>
+    static int? Step(KeyRoutedEventArgs e, RadioButton[] buttons)
     {
         var step = e.Key switch
         {
@@ -285,13 +299,10 @@ public sealed partial class FlyoutWindow : Window
             Windows.System.VirtualKey.Right or Windows.System.VirtualKey.Down => 1,
             _ => 0,
         };
-        if (step == 0) return;
+        if (step == 0) return null;
         e.Handled = true;
-        var buttons = Modes;
         var at = Math.Max(0, Array.FindIndex(buttons, b => b.IsChecked == true));
-        var next = (at + step + buttons.Length) % buttons.Length;
-        Pick(ModeOrder[next]);
-        buttons[next].Focus(FocusState.Keyboard);
+        return (at + step + buttons.Length) % buttons.Length;
     }
 
     /// <summary>Shows the mode at once and sends it; of several quick picks only the last matters.</summary>
@@ -307,6 +318,59 @@ public sealed partial class FlyoutWindow : Window
             if (_wanted == next) _wanted = null;
         }
         _sending = false;
+        Refresh();
+    }
+
+    // --- Which connected device plays
+
+    RadioButton[] Sources => [Source1, Source2];
+    string? _wantedSource; // address, as _wanted
+    bool _sendingSource;
+
+    void ShowSources(IReadOnlyList<ConnectedDevice>? devices)
+    {
+        // The headset takes two at most; with one there's nothing to choose.
+        SourceRow.Visibility = devices is { Count: 2 } ? Visibility.Visible : Visibility.Collapsed;
+        if (devices is not { Count: 2 }) return;
+        var selected = -1;
+        for (var i = 0; i < 2; i++)
+            if (_wantedSource is { } wanted ? devices[i].Address == wanted : devices[i].Playing) selected = i;
+        TextBlock[] labels = [Source1Text, Source2Text];
+        var buttons = Sources;
+        for (var i = 0; i < 2; i++)
+        {
+            labels[i].Text = devices[i].Name;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(buttons[i], devices[i].Name);
+            buttons[i].Tag = devices[i].Address;
+            buttons[i].IsChecked = i == selected;
+            buttons[i].IsTabStop = i == Math.Max(0, selected);
+        }
+        SlideThumb(SourceThumb, SourceSlide, SourceStoryboard, selected,
+            (SourceGroup.Width - SourceGroup.Padding.Left - SourceGroup.Padding.Right) / 2);
+    }
+
+    void Source_Click(object sender, RoutedEventArgs e) => PickSource((string)((RadioButton)sender).Tag);
+
+    void SourceGroup_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (Step(e, Sources) is not { } next) return;
+        PickSource((string)Sources[next].Tag);
+        Sources[next].Focus(FocusState.Keyboard);
+    }
+
+    /// <summary>As <see cref="Pick"/>; if the headset refuses, the selection goes back.</summary>
+    async void PickSource(string address)
+    {
+        _wantedSource = address;
+        Refresh();
+        if (_sendingSource) return;
+        _sendingSource = true;
+        while (_wantedSource is { } next)
+        {
+            await _service.RunAsync(h => h.PlayFromAsync(next));
+            if (_wantedSource == next) _wantedSource = null;
+        }
+        _sendingSource = false;
         Refresh();
     }
 

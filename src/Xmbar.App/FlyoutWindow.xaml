@@ -36,6 +36,12 @@
                     </DoubleAnimation>
                 </Storyboard>
 
+                <Storyboard x:Name="SourceStoryboard">
+                    <DoubleAnimation x:Name="SourceSlide" Storyboard.TargetName="SourceShift" Storyboard.TargetProperty="X" Duration="0:0:0.25">
+                        <DoubleAnimation.EasingFunction><ExponentialEase EasingMode="EaseOut" Exponent="6" /></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                </Storyboard>
+
                 <Style x:Key="RowSwitch" TargetType="ToggleSwitch" BasedOn="{StaticResource DefaultToggleSwitchStyle}">
                     <Setter Property="HorizontalAlignment" Value="Right" />
                     <Setter Property="VerticalAlignment" Value="Center" />
@@ -155,6 +161,30 @@
                             <ToggleSwitch x:Name="VoiceSwitch" Style="{StaticResource RowSwitch}" Toggled="VoiceSwitch_Toggled" AutomationProperties.Name="Focus on voice" />
                         </Grid>
                     </StackPanel>
+                </Grid>
+
+                <!-- Only with two devices connected -->
+                <Grid x:Name="SourceRow" Height="40" Visibility="Collapsed">
+                    <TextBlock Text="Play from" VerticalAlignment="Center" />
+                    <Grid x:Name="SourceGroup" Width="236" Height="32" Padding="3" CornerRadius="7" HorizontalAlignment="Right"
+                          Background="{ThemeResource ModeTrackBrush}" PreviewKeyDown="SourceGroup_KeyDown" AutomationProperties.Name="Play from">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid x:Name="SourceThumb" CornerRadius="4" Background="{ThemeResource ModeThumbBrush}" Visibility="Collapsed">
+                            <Grid.RenderTransform>
+                                <TranslateTransform x:Name="SourceShift" />
+                            </Grid.RenderTransform>
+                            <Border Width="16" Height="3" CornerRadius="1.5" VerticalAlignment="Bottom" Background="{ThemeResource AccentFillColorDefaultBrush}" />
+                        </Grid>
+                        <RadioButton x:Name="Source1" Style="{StaticResource ModeStyle}" Click="Source_Click">
+                            <TextBlock x:Name="Source1Text" Margin="8,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                        </RadioButton>
+                        <RadioButton x:Name="Source2" Grid.Column="1" Style="{StaticResource ModeStyle}" Click="Source_Click">
+                            <TextBlock x:Name="Source2Text" Margin="8,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                        </RadioButton>
+                    </Grid>
                 </Grid>
 
                 <Grid Height="40">
