@@ -25,6 +25,10 @@ public sealed record HeadsetState
     public Equalizer? Equalizer { get; init; }
     public bool? Dsee { get; init; }
     public bool? SpeakToChat { get; init; }
+    public bool? PauseWhenTakenOff { get; init; }
+    public bool? PowerOffWhenTakenOff { get; init; }
+    /// <summary>Moves to the other connected device when that one starts playing.</summary>
+    public bool? AutoSwitch { get; init; }
     /// <summary>Up to two (multipoint).</summary>
     public IReadOnlyList<ConnectedDevice>? Devices { get; init; }
     public string? Codec { get; init; }

@@ -12,7 +12,7 @@ Ctrl+Alt+N or a middle-click on the icon switches between ANC and Ambient; right
 
 The headset accepts one control connection at a time, so xmbar opens it only while the flyout is open, the app window is the active one or the shortcut is switching modes, and releases it 15 s later; the Sony app on your phone works the rest of the time. Opening the flyout takes control from the phone. Another program on the PC, such as Sony Device Center, keeps it: the flyout then says "In use by another app".
 
-With two devices connected to the headset, the flyout's "Play from" row shows both and moves the sound to the one you pick. The headset may still jump to the other when that one starts playing (its own auto-switch setting).
+With two devices connected to the headset, the flyout's "Play from" row shows both and moves the sound to the one you pick. The headset may still jump to the other when that one starts playing (the app window's "Switch to the device that starts playing").
 
 The app window's equalizer edits Manual, Custom 1 and Custom 2, which the headset itself stores. Moving a band while Off or one of Sony's presets is selected starts from that preset's levels and saves the result in Manual, replacing what was there.
 

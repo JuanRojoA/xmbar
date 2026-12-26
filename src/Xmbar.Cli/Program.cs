@@ -16,6 +16,9 @@ if (argList.Count == 0 || argList[0] is "-h" or "--help" or "help")
           eq bands b1..b10         raw 0-12 (6 = flat)
           dsee on|off
           stc on|off               speak-to-chat
+          pause on|off             pause when taken off
+          poweroff on|off          turn off when taken off
+          switch on|off            switch to the device that starts playing
           play <name>              play from that connected device
           raw <hex>                send payload, print replies for 3 s
           raw2 <hex>               same, on command table 2
@@ -41,7 +44,8 @@ try
     switch (argList[0])
     {
         case "status":
-            var s = await hs.RefreshAsync(codec: true);
+            await hs.RefreshAsync();
+            var s = await hs.RefreshDetailsAsync();
             Console.WriteLine($"{target.Name} ({target.AddressText})");
             Console.WriteLine($"  battery   {(s.Battery is { } b ? $"{b.Level}%{(b.Charging ? " charging" : "")}" : "?")}");
             Console.WriteLine($"  worn      {(s.Worn switch { true => "yes", false => "no", null => "?" })}");
@@ -49,9 +53,12 @@ try
             Console.WriteLine($"  eq        {(s.Equalizer is { } e ? $"{e.PresetName} [{string.Join(' ', e.Bands)}]" : "?")}");
             Console.WriteLine($"  dsee      {OnOff(s.Dsee)}");
             Console.WriteLine($"  stc       {OnOff(s.SpeakToChat)}");
+            Console.WriteLine($"  pause     {OnOff(s.PauseWhenTakenOff)}");
+            Console.WriteLine($"  poweroff  {OnOff(s.PowerOffWhenTakenOff)}");
+            Console.WriteLine($"  switch    {OnOff(s.AutoSwitch)}");
             foreach (var d in s.Devices ?? []) Console.WriteLine($"  device    {d.Name}{(d.Playing ? " (playing)" : "")}");
             Console.WriteLine($"  codec     {s.Codec ?? "?"}");
-            Console.WriteLine($"  firmware  {await Safe(hs.GetFirmwareAsync) ?? "?"}");
+            Console.WriteLine($"  firmware  {s.Firmware ?? "?"}");
             break;
 
         case "anc":
@@ -91,6 +98,21 @@ try
             await hs.SetDseeAsync(Arg(1) == "on");
             Console.WriteLine($"dsee {OnOff(await hs.GetDseeAsync())}");
             break;
+        case "pause":
+            await hs.SetPauseWhenTakenOffAsync(Arg(1) == "on");
+            Console.WriteLine($"pause {OnOff(hs.State.PauseWhenTakenOff)}");
+            break;
+
+        case "poweroff":
+            await hs.SetPowerOffWhenTakenOffAsync(Arg(1) == "on");
+            Console.WriteLine($"poweroff {OnOff(hs.State.PowerOffWhenTakenOff)}");
+            break;
+
+        case "switch":
+            await hs.SetAutoSwitchAsync(Arg(1) == "on");
+            Console.WriteLine($"switch {OnOff(hs.State.AutoSwitch)}");
+            break;
+
         case "stc":
             await hs.SetSpeakToChatAsync(Arg(1) == "on");
             Console.WriteLine($"stc {OnOff(await hs.GetSpeakToChatAsync())}");

@@ -145,10 +145,24 @@
 
                         <StackPanel Spacing="10">
                             <TextBlock Text="Behavior" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <Grid Style="{StaticResource Card}">
-                                <TextBlock Text="Speak-to-Chat" Style="{StaticResource CardText}" />
-                                <ToggleSwitch x:Name="StcSwitch" Style="{StaticResource CardSwitch}" AutomationProperties.Name="Speak-to-Chat" />
-                            </Grid>
+                            <StackPanel Spacing="4">
+                                <Grid Style="{StaticResource Card}">
+                                    <TextBlock Text="Pause when taken off" Style="{StaticResource CardText}" />
+                                    <ToggleSwitch x:Name="PauseSwitch" Style="{StaticResource CardSwitch}" AutomationProperties.Name="Pause when taken off" />
+                                </Grid>
+                                <Grid Style="{StaticResource Card}">
+                                    <TextBlock Text="Turn off when taken off" Style="{StaticResource CardText}" />
+                                    <ToggleSwitch x:Name="PowerSwitch" Style="{StaticResource CardSwitch}" AutomationProperties.Name="Turn off when taken off" />
+                                </Grid>
+                                <Grid Style="{StaticResource Card}">
+                                    <TextBlock Text="Speak-to-Chat" Style="{StaticResource CardText}" />
+                                    <ToggleSwitch x:Name="StcSwitch" Style="{StaticResource CardSwitch}" AutomationProperties.Name="Speak-to-Chat" />
+                                </Grid>
+                                <Grid Style="{StaticResource Card}">
+                                    <TextBlock Text="Switch to the device that starts playing" Style="{StaticResource CardText}" />
+                                    <ToggleSwitch x:Name="AutoSwitch" Style="{StaticResource CardSwitch}" AutomationProperties.Name="Switch to the device that starts playing" />
+                                </Grid>
+                            </StackPanel>
                         </StackPanel>
                     </StackPanel>
 

@@ -31,7 +31,8 @@ public sealed partial class MainWindow : Window
         _controls = new HeadsetControls(service, DispatcherQueue, Refresh)
         {
             Modes = ModeGroup, Ambient = new Reveal(AmbientHost, 110), Level = LevelSlider, LevelText = LevelText, Voice = VoiceSwitch,
-            Equalizer = EqBox, Bands = BandsView, FlattenButton = FlattenButton, Dsee = DseeSwitch, SpeakToChat = StcSwitch, Sources = SourceGroup, SourcesHost = SourcePanel,
+            Equalizer = EqBox, Bands = BandsView, FlattenButton = FlattenButton, Dsee = DseeSwitch, SpeakToChat = StcSwitch,
+            PauseOff = PauseSwitch, PowerOff = PowerSwitch, AutoSwitch = AutoSwitch, Sources = SourceGroup, SourcesHost = SourcePanel,
         }.Attach();
 
         Activated += (_, e) =>
@@ -112,7 +113,7 @@ public sealed partial class MainWindow : Window
         ShowDetails(state, connected, live);
     }
 
-    /// <summary>The codec and firmware, which only this window reads. A new link starts without them; keep showing the last.</summary>
+    /// <summary>The codec and firmware. Only this window reads them, with its own switches. A new link starts without them; keep showing the last.</summary>
     void ShowDetails(HeadsetState state, bool connected, bool live)
     {
         if (state.Codec is { } codec) CodecText.Text = codec;
@@ -125,7 +126,7 @@ public sealed partial class MainWindow : Window
         else if (!_askedDetails)
         {
             _askedDetails = true;
-            _ = _service.RunAsync(async h => { await h.GetCodecAsync(); await h.GetFirmwareAsync(); });
+            _ = _service.RunAsync(h => h.RefreshDetailsAsync());
         }
     }
 

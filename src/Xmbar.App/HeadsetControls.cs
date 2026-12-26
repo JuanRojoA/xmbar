@@ -24,6 +24,10 @@ sealed class HeadsetControls
     public Button? FlattenButton { get; init; }
     public required ToggleSwitch Dsee { get; init; }
     public required ToggleSwitch SpeakToChat { get; init; }
+    // Only the main window has these.
+    public ToggleSwitch? PauseOff { get; init; }
+    public ToggleSwitch? PowerOff { get; init; }
+    public ToggleSwitch? AutoSwitch { get; init; }
     public required Segmented Sources { get; init; }
     /// <summary>What to hide while there's one device: with nothing to choose from.</summary>
     public required UIElement SourcesHost { get; init; }
@@ -84,6 +88,9 @@ sealed class HeadsetControls
         if (FlattenButton is not null) FlattenButton.Click += (_, _) => SetBands([.. Enumerable.Repeat(6, 10)]);
         Dsee.Toggled += (_, _) => { var on = Dsee.IsOn; Send(h => h.SetDseeAsync(on)); };
         SpeakToChat.Toggled += (_, _) => { var on = SpeakToChat.IsOn; Send(h => h.SetSpeakToChatAsync(on)); };
+        AttachLate(PauseOff, (h, on) => h.SetPauseWhenTakenOffAsync(on));
+        AttachLate(PowerOff, (h, on) => h.SetPowerOffWhenTakenOffAsync(on));
+        AttachLate(AutoSwitch, (h, on) => h.SetAutoSwitchAsync(on));
         return this;
     }
 
@@ -93,6 +100,21 @@ sealed class HeadsetControls
         // A preset was just picked and its bands aren't in yet: these are the last one's, don't save them in it.
         if (_equalizer.TryGet(out var pending) && pending.Bands.Length == 0) return;
         _equalizer.Pick(new Core.Equalizer(EqPresets.IsEditable(_preset) ? _preset : EqPresets.Manual, bands));
+    }
+
+    void AttachLate(ToggleSwitch? toggle, Func<Headset, bool, Task> set)
+    {
+        if (toggle is null) return;
+        toggle.IsEnabled = false; // until its setting is known
+        toggle.Toggled += (_, _) => { var on = toggle.IsOn; Send(h => set(h, on)); };
+    }
+
+    /// <summary>For settings read after the link opens: a new link starts without them, so keep showing the last.</summary>
+    static void ShowLate(ToggleSwitch? toggle, bool? on)
+    {
+        if (toggle is null || on is not { } value) return;
+        toggle.IsOn = value;
+        toggle.IsEnabled = true;
     }
 
     async void Send(Func<Headset, Task> command)
@@ -124,6 +146,9 @@ sealed class HeadsetControls
             FlattenButton?.Visibility = Bands is { IsFlat: false } && EqPresets.IsEditable(_preset) ? Visibility.Visible : Visibility.Collapsed;
             Dsee.IsOn = state.Dsee == true;
             SpeakToChat.IsOn = state.SpeakToChat == true;
+            ShowLate(PauseOff, state.PauseWhenTakenOff);
+            ShowLate(PowerOff, state.PowerOffWhenTakenOff);
+            ShowLate(AutoSwitch, state.AutoSwitch);
 
             // The headset takes two at most.
             SourcesHost.Visibility = state.Devices is { Count: 2 } ? Visibility.Visible : Visibility.Collapsed;

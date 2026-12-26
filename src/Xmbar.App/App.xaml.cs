@@ -135,6 +135,9 @@ public partial class App : Application
             Equalizer = new Equalizer(eq, [6, 6, 6, 6, 6, 6, 6, 6, 6, 6]),
             Dsee = false,
             SpeakToChat = false,
+            PauseWhenTakenOff = true,
+            PowerOffWhenTakenOff = true,
+            AutoSwitch = true,
         };
         var anc = new NoiseControl(NoiseMode.NoiseCancelling, 12, false);
         if (demo == "motion")

@@ -60,8 +60,8 @@ public sealed class Headset : IAsyncDisposable
         return headset;
     }
 
-    /// <summary>Reads everything the flyout shows; the codec too when asked.</summary>
-    public async Task<HeadsetState> RefreshAsync(bool codec = false)
+    /// <summary>Reads everything the flyout shows.</summary>
+    public async Task<HeadsetState> RefreshAsync()
     {
         await Try(GetWornAsync);
         await Try(GetNoiseControlAsync);
@@ -70,13 +70,23 @@ public sealed class Headset : IAsyncDisposable
         await Try(GetDseeAsync);
         await Try(GetSpeakToChatAsync);
         await Try(GetDevicesAsync);
-        if (codec) await Try(GetCodecAsync);
         return State;
+    }
 
-        static async Task Try<T>(Func<Task<T>> f)
-        {
-            try { await f(); } catch (SonyException) { }
-        }
+    /// <summary>Reads what only the app window shows.</summary>
+    public async Task<HeadsetState> RefreshDetailsAsync()
+    {
+        await Try(GetPauseWhenTakenOffAsync);
+        await Try(GetPowerOffWhenTakenOffAsync);
+        await Try(GetAutoSwitchAsync);
+        await Try(GetCodecAsync);
+        await Try(GetFirmwareAsync);
+        return State;
+    }
+
+    static async Task Try<T>(Func<Task<T>> f)
+    {
+        try { await f(); } catch (SonyException) { }
     }
 
     // Battery: 22 00 -> 23 00 <level> <charging>
@@ -186,6 +196,55 @@ public sealed class Headset : IAsyncDisposable
         Update(State with { SpeakToChat = on });
     }
 
+    // Pause when taken off: f6 01 -> f7 01 <0 = on>; set f8 01 <0 = on>; notifies f9 01 <0 = on>
+    public async Task<bool> GetPauseWhenTakenOffAsync()
+    {
+        var r = await _session.RequestAsync([0xf6, 0x01], 0xf7, 0x01);
+        if (r.Payload.Length < 3) throw new SonyException("Malformed pause reply");
+        var on = r.Payload[2] == 0;
+        Update(State with { PauseWhenTakenOff = on });
+        return on;
+    }
+
+    public async Task SetPauseWhenTakenOffAsync(bool on)
+    {
+        await _session.SendAsync([0xf8, 0x01, (byte)(on ? 0 : 1)]);
+        await GetPauseWhenTakenOffAsync();
+    }
+
+    // Auto power-off: 26 05 -> 27 05 <10 = when taken off, 11 = never> 00; set 28 05, notifies 29 05
+    // with the same. Other models also have timers here; the XM6 ignores them.
+    public async Task<bool> GetPowerOffWhenTakenOffAsync()
+    {
+        var r = await _session.RequestAsync([0x26, 0x05], 0x27, 0x05);
+        if (r.Payload.Length < 3) throw new SonyException("Malformed power-off reply");
+        var on = r.Payload[2] == 0x10;
+        Update(State with { PowerOffWhenTakenOff = on });
+        return on;
+    }
+
+    public async Task SetPowerOffWhenTakenOffAsync(bool on)
+    {
+        await _session.SendAsync([0x28, 0x05, (byte)(on ? 0x10 : 0x11), 0x00]);
+        await GetPowerOffWhenTakenOffAsync();
+    }
+
+    // Auto-switch, on command table 2: 36 01 -> 37 01 <1 = on>; 38 01 <1 = on> -> 39 01 <1 = on> <0 = done>
+    public async Task<bool> GetAutoSwitchAsync()
+    {
+        var r = await _session.RequestAsync([0x36, 0x01], 0x37, 0x01, type: DataType.DataMdrNo2);
+        if (r.Payload.Length < 3) throw new SonyException("Malformed auto-switch reply");
+        var on = r.Payload[2] != 0;
+        Update(State with { AutoSwitch = on });
+        return on;
+    }
+
+    public async Task SetAutoSwitchAsync(bool on)
+    {
+        await _session.RequestAsync([0x38, 0x01, (byte)(on ? 1 : 0)], 0x39, 0x01, type: DataType.DataMdrNo2);
+        await GetAutoSwitchAsync(); // refused, during a call for one: it stays as it was
+    }
+
     // Connected devices, on command table 2: 36 02 -> 37 02 <n> n*(<address, 17 ascii> <slot, 0 = not
     // connected> <class, 3 bytes> <len> <name>) <slot playing>; notifies 39 02 with the same.
     // From mos9527/SonyHeadphonesClient by way of pkhr/multipoint-switcher.
@@ -246,6 +305,7 @@ public sealed class Headset : IAsyncDisposable
         if (frame.Type == DataType.DataMdrNo2) // its opcodes mean other things
         {
             if (p[0] is 0x37 or 0x39 && ParseDevices(p) is { } devices) Update(State with { Devices = devices }, notify: true);
+            else if (p[0] is 0x37 or 0x39 && p.Length >= 3 && p[1] == 0x01) Update(State with { AutoSwitch = p[2] != 0 }, notify: true);
             else UnknownNotification?.Invoke(frame);
             return;
         }
@@ -256,6 +316,12 @@ public sealed class Headset : IAsyncDisposable
                 break;
             case 0xf5 when p.Length >= 4 && p[1] == 0x10:
                 Update(State with { Worn = p[3] == 0 }, notify: true);
+                break;
+            case 0xf9 when p.Length >= 3 && p[1] == 0x01:
+                Update(State with { PauseWhenTakenOff = p[2] == 0 }, notify: true);
+                break;
+            case 0x29 when p.Length >= 3 && p[1] == 0x05:
+                Update(State with { PowerOffWhenTakenOff = p[2] == 0x10 }, notify: true);
                 break;
             case 0x67 or 0x69 when ReadNoiseControl(p) is { } nc:
                 Update(State with { NoiseControl = nc }, notify: true);
