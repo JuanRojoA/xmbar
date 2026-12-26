@@ -1,7 +1,8 @@
-<Window
+<local:PopupWindow
     x:Class="Xmbar.App.ModePopup"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Xmbar.App">
 
     <Grid x:Name="Root" ColumnSpacing="12" Padding="16,0">
         <Grid.ColumnDefinitions>
@@ -24,4 +25,4 @@
         <TextBlock x:Name="Label" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}"
                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Assertive" />
     </Grid>
-</Window>
+</local:PopupWindow>

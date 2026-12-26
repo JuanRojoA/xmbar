@@ -84,7 +84,7 @@ static unsafe class Program
         else if (!_lowNotified && confirmed)
         {
             _lowNotified = true;
-            // The flyout sends it: that takes WinRT, which this process does without.
+            // The flyout process draws it, like the rest of the UI.
             _flyout.Post(_bluetooth.Address, Ipc.LowBattery, level);
         }
         else if (!_lowNotified && !_lowPending)

@@ -15,6 +15,7 @@ public partial class App : Application
     readonly HeadsetService _service = new();
     FlyoutWindow? _flyout;
     ModePopup? _popup;
+    BatteryPopup? _battery;
     ShortcutWindow? _shortcut;
     TrayLink? _tray;
     bool _refreshQueued;
@@ -60,8 +61,7 @@ public partial class App : Application
             _tray.Quit += Quit;
             _tray.Cycle += modes => Popup().Cycle(modes);
             _tray.OpenShortcut += OpenShortcut;
-            _tray.LowBattery += level => LowBatteryToast.Show(_service.DeviceName ?? "WH-1000XM6", level,
-                clicked: () => dispatcher.TryEnqueue(() => { if (!_flyout.IsOpen) _flyout.Toggle(null); }));
+            _tray.LowBattery += level => BatteryNotice().Show(_service.DeviceName ?? "WH-1000XM6", level);
             _idle = dispatcher.CreateTimer();
             _idle.Interval = Idle;
             _idle.IsRepeating = false;
@@ -79,6 +79,7 @@ public partial class App : Application
         }
 
         if (Option("--demo-popup") is { } mode) Popup().Demo(mode);
+        if (int.TryParse(Option("--demo-low"), out var low)) BatteryNotice().Show("WH-1000XM6", low, stay: true);
         if (cli.Contains("--demo-shortcut")) OpenShortcut();
         if (cli.Contains("--show")) dispatcher.TryEnqueue(DispatcherQueuePriority.Low, () => _flyout.Toggle(null));
     }
@@ -91,6 +92,14 @@ public partial class App : Application
         _popup = new ModePopup(_service);
         if (_idle is not null) _popup.Hidden += _idle.Start; // start over: two minutes from the last use
         return _popup;
+    }
+
+    BatteryPopup BatteryNotice()
+    {
+        if (_battery is not null) return _battery;
+        _battery = new BatteryPopup();
+        if (_idle is not null) _battery.Hidden += _idle.Start;
+        return _battery;
     }
 
     void OpenShortcut()
