@@ -16,6 +16,8 @@ With two devices connected to the headset, the flyout's "Play from" row shows bo
 
 The app window's equalizer edits Manual, Custom 1 and Custom 2, which the headset itself stores. Moving a band while Off or one of Sony's presets is selected starts from that preset's levels and saves the result in Manual, replacing what was there.
 
+While the headset is connected, the tray adds its battery level to `%LOCALAPPDATA%\xmbar\battery.txt` whenever it reads it: on hover and about every 10 minutes. The app window charts the last 7 days, dashed across the time the headset was off or away from this PC.
+
 Protocol details are ported from [Sony Device Center](https://github.com/marconvcm/sony-device-center) (MIT, see THIRD_PARTY_NOTICES.md) and cross-checked against Gadgetbridge; the connected-device commands come from [SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient) and [multipoint-switcher](https://github.com/pkhr/multipoint-switcher).
 
 ## Install

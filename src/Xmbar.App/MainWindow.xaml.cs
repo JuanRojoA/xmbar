@@ -15,11 +15,13 @@ public sealed partial class MainWindow : Window
     readonly HeadsetService _service;
     readonly HeadsetControls _controls;
     readonly Action _changeShortcut;
+    readonly Func<DateTime, List<BatteryReading>> _history;
+    int? _charted; // the live level in the chart
     bool _held, _shown, _retrying, _askedDetails, _closed;
 
-    public MainWindow(HeadsetService service, Action changeShortcut)
+    public MainWindow(HeadsetService service, Action changeShortcut, Func<DateTime, List<BatteryReading>> history)
     {
-        (_service, _changeShortcut) = (service, changeShortcut);
+        (_service, _changeShortcut, _history) = (service, changeShortcut, history);
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
@@ -35,10 +37,13 @@ public sealed partial class MainWindow : Window
             PauseOff = PauseSwitch, PowerOff = PowerSwitch, AutoSwitch = AutoSwitch, Sources = SourceGroup, SourcesHost = SourcePanel,
         }.Attach();
 
+        BatteryWeek.Pointing += text => ReadingText.Text = text;
+
         Activated += (_, e) =>
         {
             if (_closed) return;
             Hold(e.WindowActivationState != WindowActivationState.Deactivated);
+            if (e.WindowActivationState != WindowActivationState.Deactivated) ShowBatteryWeek();
             RefreshShortcut(); // may have changed in its window
         };
         Closed += (_, _) =>
@@ -111,6 +116,18 @@ public sealed partial class MainWindow : Window
         _controls.Show(state, _shown);
         if (!live) SourcePanel.Visibility = Visibility.Collapsed;
         ShowDetails(state, connected, live);
+        if (LiveLevel != _charted) ShowBatteryWeek();
+    }
+
+    int? LiveLevel => _service.Status == LinkStatus.Connected ? _service.State.Battery?.Level : null;
+
+    /// <summary>What the tray has written down, up to the level the headset gives now.</summary>
+    void ShowBatteryWeek()
+    {
+        _charted = LiveLevel;
+        var readings = _history(BatteryChart.FirstDay);
+        if (_charted is { } level) readings.Add(new BatteryReading(DateTime.Now, level));
+        BatteryWeek.Show(readings);
     }
 
     /// <summary>The codec and firmware. Only this window reads them, with its own switches. A new link starts without them; keep showing the last.</summary>

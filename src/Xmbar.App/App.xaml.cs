@@ -110,7 +110,7 @@ public partial class App : Application
     {
         if (_main is null)
         {
-            _main = new MainWindow(_service, OpenShortcut);
+            _main = new MainWindow(_service, OpenShortcut, Environment.GetCommandLineArgs().Contains("--demo") ? BatteryHistory.Demo : BatteryHistory.Read);
             _main.Closed += (_, _) => { _main = null; _idle?.Start(); };
         }
         _main.Open(_flyout!.AppWindow.Id);

@@ -112,6 +112,14 @@ static unsafe partial class Native
     [LibraryImport("kernel32", EntryPoint = "CreateProcessW", StringMarshalling = StringMarshalling.Utf16)]
     public static partial int CreateProcess(string app, char* cmd, nint pa, nint ta, int inherit, uint flags, nint env, string? dir, in STARTUPINFO si, out PROCESS_INFORMATION pi);
     [LibraryImport("kernel32")] public static partial int CloseHandle(nint h);
+
+    // Files
+    public const uint FILE_APPEND_DATA = 0x4, FILE_SHARE_ALL = 0x7, OPEN_ALWAYS = 4;
+    [LibraryImport("kernel32", EntryPoint = "CreateDirectoryW", StringMarshalling = StringMarshalling.Utf16)] public static partial int CreateDirectory(string path, nint security);
+    [LibraryImport("kernel32", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint CreateFile(string path, uint access, uint share, nint security, uint disposition, uint flags, nint template);
+    [LibraryImport("kernel32")] public static partial int WriteFile(nint file, byte* data, int size, out int written, nint overlapped);
+
     [LibraryImport("kernel32")] public static partial uint WaitForSingleObject(nint h, uint ms);
     [LibraryImport("kernel32", EntryPoint = "CreateMutexW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     public static partial nint CreateMutex(nint attr, int owner, string name);

@@ -164,6 +164,16 @@
                                 </Grid>
                             </StackPanel>
                         </StackPanel>
+
+                        <StackPanel Spacing="10">
+                            <Grid>
+                                <TextBlock Text="Battery, last 7 days" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock x:Name="ReadingText" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+                            <Grid Style="{StaticResource Card}">
+                                <local:BatteryChart x:Name="BatteryWeek" Margin="0,16" />
+                            </Grid>
+                        </StackPanel>
                     </StackPanel>
 
                     <StackPanel Spacing="10">

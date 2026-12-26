@@ -16,6 +16,8 @@ sealed unsafe class BluetoothWatch
     /// <summary>--demo-battery: a made-up level, to see the icon and the notification.</summary>
     static readonly int? DemoBattery = Environment.GetCommandLineArgs() is [.., "--demo-battery", var text] && int.TryParse(text, out var level) ? level : null;
 
+    public static bool IsDemo => DemoBattery is not null;
+
     public ulong Address { get; private set; }
     public string Name { get; private set; } = "WH-1000XM6";
     public bool Connected { get; private set; }

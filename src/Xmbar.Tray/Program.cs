@@ -6,19 +6,21 @@ using static Xmbar.Tray.Native;
 static unsafe class Program
 {
     const int CmdAutostart = 1, CmdExit = 2, CmdShortcut = 3, HotKeyId = 1;
-    const nuint SettleTimer = 1, DwellTimer = 2, BatteryTimer = 3, LowTimer = 4; // all one-shot
+    const nuint SettleTimer = 1, DwellTimer = 2, BatteryTimer = 3, LowTimer = 4, LogTimer = 5; // all one-shot
     const uint SettleMs = 1000, DwellMs = 80;
     // Keeps the gauge honest while connected. The XM6 loses about 1% in 20 minutes, and the
     // generous tolerance lets Windows fold the wake-up into one that was happening anyway.
     const uint BatteryMs = 10 * 60_000, BatteryToleranceMs = 2 * 60_000;
     const int LowBattery = 20, Recharged = 30;
     const uint LowMs = 30_000;
+    const uint LogMs = 45_000; // after connecting, when Windows has the current level
 
     static nint _hwnd;
     static uint _taskbarCreated;
     static long _hoverRefreshed;
     static bool _dwelling;
     static bool _lowPending, _lowNotified;
+    static bool _logging;
     static TrayIcon _icon = null!;
     static BluetoothWatch _bluetooth = null!;
     static FlyoutHost _flyout = null!;
@@ -68,11 +70,19 @@ static unsafe class Program
 
     static void Refresh()
     {
+        var wasConnected = _bluetooth.Connected;
         _bluetooth.Refresh();
         UpdateIcon();
         if (_bluetooth.Connected) SetCoalescableTimer(_hwnd, BatteryTimer, BatteryMs, 0, BatteryToleranceMs);
         else KillTimer(_hwnd, BatteryTimer);
         WatchLowBattery();
+        if (_bluetooth.Connected != wasConnected)
+        {
+            _logging = false;
+            if (_bluetooth.Connected) SetTimer(_hwnd, LogTimer, LogMs, 0);
+            else KillTimer(_hwnd, LogTimer);
+        }
+        if (_logging && !BluetoothWatch.IsDemo && _bluetooth.Battery is > 0 and var level) BatteryLog.Add(level);
     }
 
     /// <summary>One notification per discharge.</summary>
@@ -123,6 +133,11 @@ static unsafe class Program
             case WM_TIMER:
                 KillTimer(hwnd, (nuint)wParam);
                 if ((nuint)wParam is SettleTimer or BatteryTimer) Refresh();
+                else if ((nuint)wParam == LogTimer)
+                {
+                    _logging = true;
+                    Refresh();
+                }
                 else if ((nuint)wParam == LowTimer)
                 {
                     Refresh();
