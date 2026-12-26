@@ -1,11 +1,47 @@
 # xmbar
 
-A tray companion for the Sony WH-1000XM6 on Windows 11: battery, noise control and sound from the taskbar.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+  <img src="docs/images/hero-light.png" alt="Sony WH-1000XM6 headphones behind the xmbar flyout, which shows battery, noise control and sound settings">
+</picture>
 
-- **Tray icon**: its headband is the battery gauge. A popup warns at 20%.
-- **Flyout**: click the icon for noise control, equalizer preset, DSEE Extreme, Speak-to-Chat and, with two devices connected, which one plays.
-- **App window**: the button in the flyout's corner. Adds the equalizer's bands, what happens when you take the headset off, and a chart of the battery over the last 7 days.
-- **Shortcut**: Ctrl+Alt+N or a middle-click on the icon switches between ANC and Ambient. Right-click > Shortcut… changes the keys and the modes.
+An unofficial Windows 11 tray app for the Sony WH-1000XM6: battery, noise control and sound settings from the taskbar.
+
+## Taskbar flyout
+
+Click the icon to set noise control, equalizer preset, DSEE Extreme, Speak-to-Chat, and which of two connected devices plays.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/flyout-dark.webp">
+  <img src="docs/images/flyout-light.webp" alt="The flyout switching between ANC, Ambient and Off, next to one with two connected devices to play from">
+</picture>
+
+## App window
+
+The button in the flyout's corner opens it. It adds the equalizer's bands, what happens when you take the headset off, and a chart of the battery over the last 7 days.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/app-dark.png">
+  <img src="docs/images/app-light.png" alt="The app window with noise control, equalizer bands, behavior switches, a 7-day battery chart and the shortcut">
+</picture>
+
+## Tray icon battery gauge
+
+The icon's headband is the battery gauge. A popup warns at 20%.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/tray-dark.png">
+  <img src="docs/images/tray-light.png" alt="The tray icon at 100%, 80%, 50%, 20%, 10% and off, next to the low-battery popup">
+</picture>
+
+## Keyboard shortcut
+
+Ctrl+Alt+N or a middle-click on the icon switches between ANC and Ambient. Right-click > Shortcut… changes the keys and the modes.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/shortcut-dark.png">
+  <img src="docs/images/shortcut-light.png" alt="The shortcut settings, next to the popup that shows the new mode">
+</picture>
 
 ## Install
 
@@ -73,4 +109,4 @@ With a real headset, `dotnet run --project src/Xmbar.Cli -- help` lists what `xm
 
 The protocol comes from [Sony Device Center](https://github.com/marconvcm/sony-device-center) (MIT, see THIRD_PARTY_NOTICES.md), checked against Gadgetbridge. The connected-device commands come from [SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient) and [multipoint-switcher](https://github.com/pkhr/multipoint-switcher).
 
-The headset picture in `assets` is Sony's. Replace it before making this repository public.
+The headset picture in `assets` is Sony's, and is also in the hero and app window pictures in `docs/images`. Replace them all before making this repository public.
