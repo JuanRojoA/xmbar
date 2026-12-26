@@ -215,7 +215,7 @@ public sealed partial class FlyoutWindow : Window
             ConnectingRing.IsActive = connecting;
             ConnectingRing.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
             var inUse = _service.Status == LinkStatus.InUse;
-            StatusText.Text = inUse ? "In use by another device" : "Disconnected";
+            StatusText.Text = inUse ? "In use by another app" : "Disconnected";
             StatusPanel.Visibility = inUse || _service.Status == LinkStatus.Searching ? Visibility.Visible : Visibility.Collapsed;
             RetryButton.Visibility = inUse ? Visibility.Visible : Visibility.Collapsed;
             // A retry may well fail again; no controls until it works.

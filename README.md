@@ -10,7 +10,7 @@ Taskbar companion for the Sony WH-1000XM6 on Windows: battery, noise control and
 
 Ctrl+Alt+N or a middle-click on the icon switches between ANC and Ambient; right-click > Shortcut… changes the keys and the modes. A mode set while the headset is off your head takes effect when you put it on.
 
-The headset accepts one control connection at a time, so xmbar opens it only while the flyout is open or the shortcut is switching modes, and releases it 15 s later; the Sony app on your phone works the rest of the time. Close Sony Device Center before opening the flyout.
+The headset accepts one control connection at a time, so xmbar opens it only while the flyout is open or the shortcut is switching modes, and releases it 15 s later; the Sony app on your phone works the rest of the time. Opening the flyout takes control from the phone. Another program on the PC, such as Sony Device Center, keeps it: the flyout then says "In use by another app".
 
 Protocol details are ported from [Sony Device Center](https://github.com/marconvcm/sony-device-center) (MIT, see THIRD_PARTY_NOTICES.md) and cross-checked against Gadgetbridge.
 

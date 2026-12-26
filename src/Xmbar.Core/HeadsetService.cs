@@ -6,8 +6,9 @@ namespace Xmbar.Core;
 /// <summary>
 /// Searching: the headset isn't connected to this PC. Idle: it is, but xmbar holds no control
 /// link, leaving the headset's single control channel to other devices (the phone app).
-/// InUse: it is, but the control link keeps failing, most likely because another device's Sony app
-/// (or another program here) holds it. Retried in the background until it opens.
+/// InUse: it is, but the control link keeps failing: another program here, such as Sony Device
+/// Center, has it. A phone's Sony app doesn't get in the way: the headset drops it for us.
+/// Retried in the background until it opens.
 /// </summary>
 public enum LinkStatus { Searching, Idle, Connecting, Connected, InUse }
 

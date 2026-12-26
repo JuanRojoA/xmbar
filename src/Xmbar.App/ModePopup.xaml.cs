@@ -113,7 +113,7 @@ public sealed partial class ModePopup : Window
     string? Unavailable => _service.Status switch
     {
         LinkStatus.Searching => "Disconnected",
-        LinkStatus.InUse => "In use by another device",
+        LinkStatus.InUse => "In use by another app",
         _ => null,
     };
 
