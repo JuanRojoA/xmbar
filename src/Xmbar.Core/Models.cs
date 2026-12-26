@@ -1,6 +1,7 @@
 namespace Xmbar.Core;
 
-public enum NoiseMode { Off, NoiseCancelling, Ambient }
+/// <remarks>Unknown: off the head, the headset reports ANC and Off alike.</remarks>
+public enum NoiseMode { Unknown = -1, Off, NoiseCancelling, Ambient }
 
 public sealed record NoiseControl(NoiseMode Mode, int AmbientLevel, bool FocusOnVoice);
 
@@ -14,6 +15,8 @@ public sealed record Equalizer(int Preset, int[] Bands)
 public sealed record HeadsetState
 {
     public Battery? Battery { get; init; }
+    /// <summary>On the head, from the headset's sensor.</summary>
+    public bool? Worn { get; init; }
     public NoiseControl? NoiseControl { get; init; }
     public Equalizer? Equalizer { get; init; }
     public bool? Dsee { get; init; }

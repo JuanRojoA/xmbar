@@ -25,7 +25,7 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\Shared\Ipc.cs" />
+    <Compile Include="..\Shared\*.cs" />
     <ProjectReference Include="..\Xmbar.Core\Xmbar.Core.csproj" />
   </ItemGroup>
   <!-- Unpackaged publish skips the app's own resource index and compiled XAML; without them startup fails with a XAML parse error. -->

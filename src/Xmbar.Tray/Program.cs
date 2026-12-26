@@ -5,7 +5,7 @@ using static Xmbar.Tray.Native;
 
 static unsafe class Program
 {
-    const int CmdAutostart = 1, CmdExit = 2;
+    const int CmdAutostart = 1, CmdExit = 2, CmdShortcut = 3, HotKeyId = 1;
     const nuint SettleTimer = 1, DwellTimer = 2, BatteryTimer = 3; // all one-shot
     const uint SettleMs = 1000, DwellMs = 80;
     // Keeps the gauge honest while connected. The XM6 loses about 1% in 20 minutes, and the
@@ -39,10 +39,22 @@ static unsafe class Program
         AudioEvents.Listen(_hwnd);
         Refresh();
         _icon.Add();
+        RegisterShortcut();
 
         while (GetMessage(out var msg, 0, 0, 0) > 0) DispatchMessage(msg);
         _icon.Remove();
     }
+
+    /// <summary>False when another app already owns the keys.</summary>
+    static bool RegisterShortcut()
+    {
+        UnregisterHotKey(_hwnd, HotKeyId);
+        var keys = Shortcut.Keys;
+        const uint NoRepeat = 0x4000;
+        return keys == 0 || RegisterHotKey(_hwnd, HotKeyId, keys >> 16 | NoRepeat, keys & 0xffff) != 0;
+    }
+
+    static void Cycle() => _flyout.Post(_bluetooth.Address, Ipc.Cycle, (nint)Shortcut.Modes);
 
     static void UpdateIcon()
     {
@@ -71,6 +83,10 @@ static unsafe class Program
                         StopDwell();
                         _flyout.Toggle(_bluetooth.Address, (nint)(uint)wParam); // v4: wParam is the anchor point
                         break;
+                    case WM_MBUTTONUP:
+                        StopDwell();
+                        if (Shortcut.MiddleClick) Cycle();
+                        break;
                     case WM_CONTEXTMENU:
                         StopDwell();
                         ShowMenu();
@@ -96,6 +112,12 @@ static unsafe class Program
             case WM_SETTINGCHANGE or WM_DPICHANGED:
                 _icon.Redraw();
                 break;
+            case WM_HOTKEY:
+                Cycle();
+                return 0;
+            case Ipc.ShortcutChanged:
+                if (wParam == 1) { UnregisterHotKey(hwnd, HotKeyId); return 1; }
+                return RegisterShortcut() ? 1 : 0;
             case Ipc.Ready:
                 _flyout.OnReady(wParam);
                 return 0;
@@ -130,6 +152,7 @@ static unsafe class Program
     {
         var menu = CreatePopupMenu();
         AppendMenu(menu, Autostart.Enabled ? MF_CHECKED : 0, CmdAutostart, "Start with Windows");
+        AppendMenu(menu, 0, CmdShortcut, "Shortcut\u2026");
         AppendMenu(menu, MF_SEPARATOR, 0, null);
         AppendMenu(menu, 0, CmdExit, "Quit");
         GetCursorPos(out var pt);
@@ -138,6 +161,7 @@ static unsafe class Program
         PostMessage(_hwnd, 0, 0, 0);
         DestroyMenu(menu);
         if (cmd == CmdAutostart) Autostart.Enabled = !Autostart.Enabled;
+        else if (cmd == CmdShortcut) _flyout.Post(_bluetooth.Address, Ipc.OpenShortcut);
         else if (cmd == CmdExit) { _flyout.Quit(); PostQuitMessage(0); }
     }
 }

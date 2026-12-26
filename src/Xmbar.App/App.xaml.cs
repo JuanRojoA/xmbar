@@ -14,6 +14,8 @@ public partial class App : Application
 
     readonly HeadsetService _service = new();
     FlyoutWindow? _flyout;
+    ModePopup? _popup;
+    ShortcutWindow? _shortcut;
     TrayLink? _tray;
     bool _refreshQueued;
 
@@ -55,13 +57,14 @@ public partial class App : Application
             _tray = new TrayLink(tray);
             _tray.Toggle += anchor => _flyout.Toggle(anchor);
             _tray.Quit += Quit;
-            var idle = dispatcher.CreateTimer();
-            idle.Interval = Idle;
-            idle.IsRepeating = false;
-            idle.Tick += (_, _) => Quit();
-            _flyout.Shown += idle.Stop;
-            _flyout.Hidden += idle.Start;
-            idle.Start();
+            _tray.Cycle += modes => Popup().Cycle(modes);
+            _tray.OpenShortcut += OpenShortcut;
+            _idle = dispatcher.CreateTimer();
+            _idle.Interval = Idle;
+            _idle.IsRepeating = false;
+            _idle.Tick += (_, _) => { if (_flyout.IsOpen || _shortcut is not null) _idle.Start(); else Quit(); };
+            _flyout.Hidden += _idle.Start;
+            _idle.Start();
             _tray.Open();
         }
 
@@ -72,7 +75,29 @@ public partial class App : Application
             _service.Start(address, TrayLink.Load(Option("--state")));
         }
 
+        if (Option("--demo-popup") is { } mode) Popup().Demo(mode);
+        if (cli.Contains("--demo-shortcut")) OpenShortcut();
         if (cli.Contains("--show")) dispatcher.TryEnqueue(DispatcherQueuePriority.Low, () => _flyout.Toggle(null));
+    }
+
+    DispatcherQueueTimer? _idle;
+
+    ModePopup Popup()
+    {
+        if (_popup is not null) return _popup;
+        _popup = new ModePopup(_service);
+        if (_idle is not null) _popup.Hidden += _idle.Start; // start over: two minutes from the last use
+        return _popup;
+    }
+
+    void OpenShortcut()
+    {
+        if (_shortcut is null)
+        {
+            _shortcut = new ShortcutWindow(_tray);
+            _shortcut.Closed += (_, _) => { _shortcut = null; _idle?.Start(); };
+        }
+        _shortcut.Open();
     }
 
     void ShowDemo(string demo)
@@ -93,6 +118,7 @@ public partial class App : Application
             "ambient" => (LinkStatus.Connected, Connected(87, new NoiseControl(NoiseMode.Ambient, 12, true))),
             "off" => (LinkStatus.Connected, Connected(87, anc with { Mode = NoiseMode.Off })),
             "charging" => (LinkStatus.Connected, Connected(45, anc, charging: true)),
+            "notworn" => (LinkStatus.Connected, Connected(87, anc) with { Worn = false }),
             "low" => (LinkStatus.Connected, Connected(12, anc, eq: 0x30)),
             _ => (LinkStatus.Searching, new HeadsetState()),
         };

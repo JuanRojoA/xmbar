@@ -217,6 +217,7 @@ public sealed partial class FlyoutWindow : Window
                 BatteryText.Text = $"{battery.Level}%";
                 BatteryIcon.Glyph = BatteryGlyph(battery);
             }
+            WornText.Visibility = state.Worn == false ? Visibility.Visible : Visibility.Collapsed;
             ConnectingRing.IsActive = connecting;
             ConnectingRing.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
             StatusText.Text = "Disconnected";

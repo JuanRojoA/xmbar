@@ -4,11 +4,13 @@ Taskbar companion for the Sony WH-1000XM6 on Windows: battery, noise control and
 
 - `src/Xmbar.Core`: RFCOMM transport, Sony V2 framing/session, XM6 command set.
 - `src/Xmbar.Tray`: `xmbar.exe`, the process that is always running. Plain Win32 on Native AOT: the icon, its menu, and the battery level Windows already has. The icon's headband is the battery gauge, re-read on hover, on connect and every 10 minutes while connected. No WinUI; ~2 MB.
-- `src/Xmbar.App`: `xmbar-flyout.exe`, the WinUI 3 flyout and the headset link. The tray starts it when the pointer rests on the icon (or on click) and it exits after 2 minutes hidden, so WinUI's ~30 MB are only in use around actual use. `--demo <state> --show --pin` renders a fixed state (disconnected, connecting, anc, ambient, off, charging, low).
-- `src/Shared/Ipc.cs`: the window messages between the two.
+- `src/Xmbar.App`: `xmbar-flyout.exe`, the WinUI 3 flyout and the headset link. The tray starts it when the pointer rests on the icon (or on click) and it exits after 2 minutes hidden, so WinUI's ~30 MB are only in use around actual use. `--demo <state> --show --pin` renders a fixed state (disconnected, connecting, anc, ambient, off, charging, low, notworn), `--demo-popup <text>` the shortcut's popup and `--demo-shortcut` its settings.
+- `src/Shared`: the window messages between the two, and the shortcut settings (HKCU\Software\xmbar).
 - `src/Xmbar.Cli`: `xmctl`, a test CLI (`xmctl help`).
 
-The headset accepts one control connection at a time, so xmbar opens it only while the flyout is open and releases it 15 s after it closes; the Sony app on your phone works the rest of the time. Close Sony Device Center before opening the flyout.
+Ctrl+Alt+N or a middle-click on the icon switches between ANC and Ambient; right-click > Shortcut… changes the keys and the modes. A mode set while the headset is off your head takes effect when you put it on.
+
+The headset accepts one control connection at a time, so xmbar opens it only while the flyout is open or the shortcut is switching modes, and releases it 15 s later; the Sony app on your phone works the rest of the time. Close Sony Device Center before opening the flyout.
 
 Protocol details are ported from [Sony Device Center](https://github.com/marconvcm/sony-device-center) (MIT, see THIRD_PARTY_NOTICES.md) and cross-checked against Gadgetbridge.
 

@@ -37,14 +37,15 @@ public sealed class Headset : IAsyncDisposable
         return await ConnectAsync(device, trace, ct);
     }
 
-    public static async Task<Headset> ConnectAsync(BluetoothDevice device, Action<string>? trace = null, CancellationToken ct = default)
+    public static async Task<Headset> ConnectAsync(BluetoothDevice device, Action<string>? trace = null, CancellationToken ct = default, NoiseControl? last = null)
     {
         var transport = new RfcommTransport();
         await transport.ConnectAsync(device, ct);
         var session = new ProtocolSession(transport);
         if (trace is not null) session.Trace += trace;
         session.Start();
-        var headset = new Headset(session);
+        // The last known mode settles what the headset won't tell while it's off the head.
+        var headset = new Headset(session) { State = new HeadsetState { NoiseControl = last } };
         try
         {
             // Handshake: 00 00 -> 01. A headset busy with another multipoint host
@@ -62,6 +63,7 @@ public sealed class Headset : IAsyncDisposable
     /// <summary>Reads everything the flyout shows; the codec too when asked.</summary>
     public async Task<HeadsetState> RefreshAsync(bool codec = false)
     {
+        await Try(GetWornAsync);
         await Try(GetNoiseControlAsync);
         await Try(GetBatteryAsync);
         await Try(GetEqualizerAsync);
@@ -85,11 +87,22 @@ public sealed class Headset : IAsyncDisposable
         return battery;
     }
 
+    // Worn: f2 10 -> f3 10 <0 = worn>; notifies f5 10 <changed> <0 = worn>
+    public async Task<bool> GetWornAsync()
+    {
+        var r = await _session.RequestAsync([0xf2, 0x10], 0xf3, 0x10);
+        if (r.Payload.Length < 3) throw new SonyException("Malformed wear reply");
+        var worn = r.Payload[2] == 0;
+        Update(State with { Worn = worn });
+        return worn;
+    }
+
     // Noise control: 66 19 -> 67 19 01 <effect> <ambient> <voice> <level> ...
     public async Task<NoiseControl> GetNoiseControlAsync()
     {
+        if (State.Worn is null) try { await GetWornAsync(); } catch (SonyTimeoutException) { }
         var r = await _session.RequestAsync([0x66, NcType], 0x67, NcType);
-        var nc = ParseNoiseControl(r.Payload) ?? throw new SonyException($"Malformed noise-control reply: {Hex.Format(r.Payload)}");
+        var nc = ReadNoiseControl(r.Payload) ?? throw new SonyException($"Malformed noise-control reply: {Hex.Format(r.Payload)}");
         Update(State with { NoiseControl = nc });
         return nc;
     }
@@ -207,7 +220,10 @@ public sealed class Headset : IAsyncDisposable
             case 0x23 or 0x25 when ParseBattery(p) is { } b:
                 Update(State with { Battery = b }, notify: true);
                 break;
-            case 0x67 or 0x69 when ParseNoiseControl(p) is { } nc:
+            case 0xf5 when p.Length >= 4 && p[1] == 0x10:
+                Update(State with { Worn = p[3] == 0 }, notify: true);
+                break;
+            case 0x67 or 0x69 when ReadNoiseControl(p) is { } nc:
                 Update(State with { NoiseControl = nc }, notify: true);
                 break;
             case 0x57 or 0x59 when ParseEqualizer(p) is { } eq:
@@ -231,10 +247,18 @@ public sealed class Headset : IAsyncDisposable
     static Battery? ParseBattery(byte[] p) =>
         p.Length >= 4 && p[1] == 0x00 ? new Battery(p[2], p[3] == 1) : null;
 
-    static NoiseControl? ParseNoiseControl(byte[] p)
+    /// <summary>
+    /// Off the head the effect byte always reads 0, though the chosen mode is kept and comes back
+    /// when worn. The ambient byte survives; telling ANC from Off takes the last mode we saw.
+    /// </summary>
+    NoiseControl? ReadNoiseControl(byte[] p)
     {
-        if (p.Length < 7 || p[1] is not (0x17 or 0x19) || p[2] != 1) return null;
-        var mode = p[3] == 0 ? NoiseMode.Off : p[4] == 0 ? NoiseMode.NoiseCancelling : NoiseMode.Ambient;
+        if (p.Length < 7 || p[1] is not (0x17 or 0x19)) return null;
+        var mode = p[3] != 0 ? (p[4] == 0 ? NoiseMode.NoiseCancelling : NoiseMode.Ambient)
+            : State.Worn != false ? NoiseMode.Off
+            : p[4] != 0 ? NoiseMode.Ambient
+            : State.NoiseControl?.Mode is { } last and not NoiseMode.Ambient ? last
+            : NoiseMode.Unknown;
         return new NoiseControl(mode, p[6], p[5] != 0);
     }
 

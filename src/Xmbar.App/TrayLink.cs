@@ -11,7 +11,8 @@ sealed unsafe class TrayLink
     readonly nint _tray;
 
     public event Action<PointInt32>? Toggle;
-    public event Action? Quit;
+    public event Action<uint>? Cycle;
+    public event Action? OpenShortcut, Quit;
 
     public TrayLink(nint tray)
     {
@@ -40,12 +41,24 @@ sealed unsafe class TrayLink
             case Ipc.Toggle:
                 _current?.Toggle?.Invoke(new PointInt32((short)(lParam & 0xffff), (short)((lParam >> 16) & 0xffff)));
                 return 0;
+            case Ipc.Cycle:
+                _current?.Cycle?.Invoke((uint)wParam);
+                return 0;
+            case Ipc.OpenShortcut:
+                _current?.OpenShortcut?.Invoke();
+                return 0;
             case Ipc.Quit:
                 _current?.Quit?.Invoke();
                 return 0;
         }
         return Native.DefWindowProc(hwnd, msg, wParam, lParam);
     }
+
+    /// <summary>Has the tray pick up new shortcut settings; false if another app owns the keys.</summary>
+    public bool ApplyShortcut() => Ipc.SendMessage(_tray, Ipc.ShortcutChanged, 0, 0) != 0;
+
+    /// <summary>Has the tray let go of the shortcut while new keys are being recorded.</summary>
+    public void SuspendShortcut() => Ipc.SendMessage(_tray, Ipc.ShortcutChanged, 1, 0);
 
     /// <summary>Hands the settings to the tray, for the next process to open with.</summary>
     public void Save(HeadsetState s)

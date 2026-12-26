@@ -19,6 +19,6 @@
     <NoWarn>$(NoWarn);SYSLIB1054</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\Shared\Ipc.cs" />
+    <Compile Include="..\Shared\*.cs" />
   </ItemGroup>
 </Project>

@@ -43,12 +43,16 @@ public sealed class HeadsetService : IAsyncDisposable
     public bool HasState => State.NoiseControl is not null;
 
     /// <summary>Asks for the control link (true) or lets it close after <see cref="Linger"/> (false).</summary>
+    /// <remarks>Counted: the link stays while anyone holds it. Call from one thread.</remarks>
     public void Hold(bool held)
     {
-        if (_held == held) return;
-        _held = held;
+        _holders += held ? 1 : -1;
+        if (_held == _holders > 0) return;
+        _held = _holders > 0;
         Wake();
     }
+
+    int _holders;
 
     static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
     void Wake() => Interlocked.Exchange(ref _signal, NewSignal()).TrySetResult();
@@ -112,7 +116,7 @@ public sealed class HeadsetService : IAsyncDisposable
 
                 // Only the first attempt shows as connecting; retries stay quiet behind "Disconnected".
                 if (attempt == 0) SetStatus(LinkStatus.Connecting);
-                await using var headset = await Headset.ConnectAsync(device, Trace, _cts.Token);
+                await using var headset = await Headset.ConnectAsync(device, Trace, _cts.Token, State.NoiseControl);
                 _headset = headset;
                 _consecutiveTimeouts = 0;
                 attempt = 0;

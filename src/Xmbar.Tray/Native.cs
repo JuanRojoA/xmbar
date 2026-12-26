@@ -5,7 +5,7 @@ namespace Xmbar.Tray;
 static unsafe partial class Native
 {
     public const uint WM_APP = 0x8000, WM_CONTEXTMENU = 0x007B, WM_SETTINGCHANGE = 0x001A, WM_DPICHANGED = 0x02E0,
-        WM_TIMER = 0x0113, WM_MOUSEMOVE = 0x0200, NIN_SELECT = 0x0400, NIN_KEYSELECT = 0x0401;
+        WM_TIMER = 0x0113, WM_MOUSEMOVE = 0x0200, WM_MBUTTONUP = 0x0208, WM_HOTKEY = 0x0312, NIN_SELECT = 0x0400, NIN_KEYSELECT = 0x0401;
     public const uint NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2, NIM_SETVERSION = 4;
     public const uint NIF_MESSAGE = 0x01, NIF_ICON = 0x02, NIF_TIP = 0x04, NIF_SHOWTIP = 0x80;
     public const uint MF_CHECKED = 0x08, MF_SEPARATOR = 0x800;
@@ -60,7 +60,8 @@ static unsafe partial class Native
     [LibraryImport("user32")] public static partial nuint SetTimer(nint hwnd, nuint id, uint ms, nint proc);
     [LibraryImport("user32")] public static partial nuint SetCoalescableTimer(nint hwnd, nuint id, uint ms, nint proc, uint tolerance);
     [LibraryImport("user32")] public static partial int KillTimer(nint hwnd, nuint id);
-    [LibraryImport("user32")] public static partial int IsWindow(nint hwnd);
+    [LibraryImport("user32")] public static partial int RegisterHotKey(nint hwnd, int id, uint modifiers, uint vk);
+    [LibraryImport("user32")] public static partial int UnregisterHotKey(nint hwnd, int id);
     [LibraryImport("user32")] public static partial uint GetDpiForWindow(nint hwnd);
     [LibraryImport("user32")] public static partial int GetSystemMetricsForDpi(int index, uint dpi);
     [LibraryImport("user32")] public static partial int GetCursorPos(out POINT pt);

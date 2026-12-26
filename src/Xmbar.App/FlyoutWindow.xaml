@@ -27,6 +27,8 @@
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="DeviceText" Text="WH-1000XM6" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
             <StackPanel x:Name="BatteryPanel" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock x:Name="WornText" Text="Not worn" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <FontIcon x:Name="BatteryIcon" FontSize="16" Glyph="&#xE83F;" />
                 <TextBlock x:Name="BatteryText" Style="{StaticResource BodyTextBlockStyle}" VerticalAlignment="Center" />
             </StackPanel>

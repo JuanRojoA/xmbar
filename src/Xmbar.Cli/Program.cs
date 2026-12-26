@@ -42,6 +42,7 @@ try
             var s = await hs.RefreshAsync(codec: true);
             Console.WriteLine($"{target.Name} ({target.AddressText})");
             Console.WriteLine($"  battery   {(s.Battery is { } b ? $"{b.Level}%{(b.Charging ? " charging" : "")}" : "?")}");
+            Console.WriteLine($"  worn      {(s.Worn switch { true => "yes", false => "no", null => "?" })}");
             Console.WriteLine($"  noise     {Describe(s.NoiseControl)}");
             Console.WriteLine($"  eq        {(s.Equalizer is { } e ? $"{e.PresetName} [{string.Join(' ', e.Bands)}]" : "?")}");
             Console.WriteLine($"  dsee      {OnOff(s.Dsee)}");
@@ -140,7 +141,7 @@ static string OnOff(bool? v) => v switch { true => "on", false => "off", null =>
 
 static string Describe(NoiseControl? nc) => nc switch
 {
-    null => "?",
+    null or { Mode: NoiseMode.Unknown } => "?",
     { Mode: NoiseMode.NoiseCancelling } => "noise cancelling",
     { Mode: NoiseMode.Ambient } => $"ambient {nc.AmbientLevel}{(nc.FocusOnVoice ? " voice" : "")}",
     _ => "off",

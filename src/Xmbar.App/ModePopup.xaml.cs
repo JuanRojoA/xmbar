@@ -1,0 +1,158 @@
+using Microsoft.UI;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Windows.Graphics;
+using Xmbar.Core;
+
+namespace Xmbar.App;
+
+/// <summary>
+/// Confirms a noise-mode change made with the shortcut, bottom centre like the volume popup.
+/// Never takes focus or clicks.
+/// </summary>
+public sealed partial class ModePopup : Window
+{
+    const int PopupWidth = 208, PopupHeight = 48, Margin = 12;
+
+    readonly HeadsetService _service;
+    readonly DispatcherQueueTimer _hide;
+    bool _visible, _running;
+    int _presses;
+
+    public event Action? Hidden;
+
+    public ModePopup(HeadsetService service)
+    {
+        _service = service;
+        InitializeComponent();
+        SystemBackdrop = new ActiveAcrylic();
+        var presenter = OverlappedPresenter.Create();
+        presenter.IsResizable = false;
+        presenter.IsMaximizable = false;
+        presenter.IsMinimizable = false;
+        presenter.IsAlwaysOnTop = true;
+        presenter.SetBorderAndTitleBar(true, false);
+        AppWindow.SetPresenter(presenter);
+        AppWindow.IsShownInSwitchers = false;
+
+        const int GWL_EXSTYLE = -20;
+        const nint NoActivate = 0x08000000, Transparent = 0x20, Layered = 0x80000;
+        Native.SetWindowLongPtr(Hwnd, GWL_EXSTYLE, Native.GetWindowLongPtr(Hwnd, GWL_EXSTYLE) | NoActivate | Transparent | Layered);
+
+        _hide = DispatcherQueue.CreateTimer();
+        _hide.Interval = TimeSpan.FromMilliseconds(1600);
+        _hide.IsRepeating = false;
+        _hide.Tick += (_, _) => Hide();
+    }
+
+    nint Hwnd => Win32Interop.GetWindowFromWindowId(AppWindow.Id);
+
+    /// <summary>Moves to the next of the chosen modes. Presses during a change add up.</summary>
+    public async void Cycle(uint modes)
+    {
+        _presses++;
+        if (_running) return;
+        _running = true;
+        _service.Hold(true);
+        _service.Changed += OnServiceChanged;
+        if (_service.Status != LinkStatus.Connected) Show(_service.DeviceName ?? "WH-1000XM6", busy: true);
+        try
+        {
+            while (_presses > 0)
+            {
+                NoiseMode? result = null;
+                var ok = await _service.RunAsync(async h =>
+                {
+                    // The buttons or the phone may have changed the mode since we last looked.
+                    var current = (await h.GetNoiseControlAsync()).Mode;
+                    var next = current;
+                    for (; _presses > 0; _presses--) next = Next(next, modes);
+                    if (next != current) await h.SetNoiseModeAsync(next);
+                    result = next;
+                });
+                if (ok && result is { } mode) Show(Describe(mode) + (_service.State.Worn == false ? ", not worn" : ""));
+                else
+                {
+                    _presses = 0;
+                    Show(_service.Status == LinkStatus.Searching ? "Disconnected" : "Couldn\u2019t change the mode");
+                }
+            }
+        }
+        finally
+        {
+            _running = false;
+            _service.Changed -= OnServiceChanged;
+            _service.Hold(false);
+        }
+    }
+
+    // Say so as soon as it's known, not when the command gives up waiting for the link.
+    void OnServiceChanged()
+    {
+        if (_service.Status == LinkStatus.Searching)
+            DispatcherQueue.TryEnqueue(() => { if (_running && _service.Status == LinkStatus.Searching) Show("Disconnected"); });
+    }
+
+    /// <summary>ANC, Ambient, Off, ANC… skipping the modes left out.</summary>
+    internal static NoiseMode Next(NoiseMode current, uint modes)
+    {
+        NoiseMode[] order = [NoiseMode.NoiseCancelling, NoiseMode.Ambient, NoiseMode.Off];
+        var at = Array.IndexOf(order, current);
+        for (var i = 1; i <= order.Length; i++)
+        {
+            var candidate = order[(at + i) % order.Length];
+            if ((modes & 1u << (int)candidate) != 0) return candidate;
+        }
+        return current;
+    }
+
+    static string Describe(NoiseMode mode) => mode switch
+    {
+        NoiseMode.NoiseCancelling => "ANC",
+        NoiseMode.Ambient => "Ambient",
+        _ => "Noise control off",
+    };
+
+    public void Demo(string text)
+    {
+        Show(text, busy: text == "busy");
+        _hide.Stop();
+    }
+
+    void Show(string text, bool busy = false)
+    {
+        Label.Text = text;
+        Ring.IsActive = busy;
+        Ring.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        Icon.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        _hide.Stop();
+        if (!busy) _hide.Start();
+        if (_visible) return;
+        _visible = true;
+        Place();
+        AppWindow.Show(false);
+        ShowStoryboard.Begin();
+    }
+
+    void Place()
+    {
+        // The screen being worked on; two passes, as moving across screens can change the scale.
+        var foreground = Win32Interop.GetWindowIdFromWindow(Native.GetForegroundWindow());
+        var work = DisplayArea.GetFromWindowId(foreground, DisplayAreaFallback.Primary).WorkArea;
+        AppWindow.Move(new PointInt32(work.X + work.Width / 2, work.Y + work.Height / 2));
+        var scale = Native.GetDpiForWindow(Hwnd) / 96.0;
+        int w = (int)(PopupWidth * scale) + AppWindow.Size.Width - AppWindow.ClientSize.Width;
+        var chromeH = AppWindow.Size.Height - AppWindow.ClientSize.Height;
+        var h = (int)(PopupHeight * scale) + chromeH;
+        AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - w) / 2, work.Y + work.Height - (int)(Margin * scale) + chromeH - h, w, h));
+    }
+
+    void Hide()
+    {
+        if (!_visible) return;
+        _visible = false;
+        AppWindow.Hide();
+        Hidden?.Invoke();
+    }
+}
