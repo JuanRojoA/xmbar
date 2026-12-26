@@ -58,6 +58,7 @@ static unsafe partial class Native
     [LibraryImport("user32", EntryPoint = "PostMessageW")] public static partial int PostMessage(nint hwnd, uint msg, nint wParam, nint lParam);
     [LibraryImport("user32", EntryPoint = "RegisterWindowMessageW", StringMarshalling = StringMarshalling.Utf16)] public static partial uint RegisterWindowMessage(string name);
     [LibraryImport("user32")] public static partial nuint SetTimer(nint hwnd, nuint id, uint ms, nint proc);
+    [LibraryImport("user32")] public static partial nuint SetCoalescableTimer(nint hwnd, nuint id, uint ms, nint proc, uint tolerance);
     [LibraryImport("user32")] public static partial int KillTimer(nint hwnd, nuint id);
     [LibraryImport("user32")] public static partial int IsWindow(nint hwnd);
     [LibraryImport("user32")] public static partial uint GetDpiForWindow(nint hwnd);
@@ -71,7 +72,6 @@ static unsafe partial class Native
     [LibraryImport("user32")] public static partial int TrackPopupMenuEx(nint menu, uint flags, int x, int y, nint hwnd, nint tpm);
     [LibraryImport("user32")] public static partial nint CreateIconIndirect(in ICONINFO info);
     [LibraryImport("user32")] public static partial int DestroyIcon(nint icon);
-    [LibraryImport("user32", EntryPoint = "DrawTextW")] public static partial int DrawText(nint dc, char* text, int count, ref RECT rect, uint format);
     [LibraryImport("shell32", EntryPoint = "Shell_NotifyIconW")] public static partial int Shell_NotifyIcon(uint msg, ref NOTIFYICONDATA data);
     [LibraryImport("shell32")] public static partial int Shell_NotifyIconGetRect(in NOTIFYICONIDENTIFIER id, out RECT rect);
 
@@ -84,17 +84,9 @@ static unsafe partial class Native
         public short biPlanes, biBitCount;
         public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant, colors;
     }
-    [LibraryImport("gdi32")] public static partial nint CreateCompatibleDC(nint dc);
-    [LibraryImport("gdi32")] public static partial int DeleteDC(nint dc);
     [LibraryImport("gdi32")] public static partial nint CreateDIBSection(nint dc, in BITMAPINFO info, uint usage, out uint* bits, nint section, uint offset);
     [LibraryImport("gdi32")] public static partial nint CreateBitmap(int w, int h, uint planes, uint bpp, nint bits);
-    [LibraryImport("gdi32")] public static partial nint SelectObject(nint dc, nint obj);
     [LibraryImport("gdi32")] public static partial int DeleteObject(nint obj);
-    [LibraryImport("gdi32")] public static partial uint SetTextColor(nint dc, uint color);
-    [LibraryImport("gdi32")] public static partial int SetBkMode(nint dc, int mode);
-    [LibraryImport("gdi32")] public static partial int GdiFlush();
-    [LibraryImport("gdi32", EntryPoint = "CreateFontW", StringMarshalling = StringMarshalling.Utf16)]
-    public static partial nint CreateFont(int h, int w, int esc, int orient, int weight, uint italic, uint underline, uint strike, uint charset, uint outPrec, uint clipPrec, uint quality, uint pitch, string face);
 
     // Registry
     public static readonly nint HKCU = unchecked((int)0x80000001);

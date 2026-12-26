@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The always-running process: plain Win32 + Native AOT, no WinRT, no WinUI, no timers. -->
+  <!-- The always-running process: plain Win32 + Native AOT, no WinRT, no WinUI. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>

@@ -6,8 +6,11 @@ using static Xmbar.Tray.Native;
 static unsafe class Program
 {
     const int CmdAutostart = 1, CmdExit = 2;
-    const nuint SettleTimer = 1, DwellTimer = 2; // one-shot; none run while idle
+    const nuint SettleTimer = 1, DwellTimer = 2, BatteryTimer = 3; // all one-shot
     const uint SettleMs = 1000, DwellMs = 80;
+    // Keeps the gauge honest while connected. The XM6 loses about 1% in 20 minutes, and the
+    // generous tolerance lets Windows fold the wake-up into one that was happening anyway.
+    const uint BatteryMs = 10 * 60_000, BatteryToleranceMs = 2 * 60_000;
 
     static nint _hwnd;
     static uint _taskbarCreated;
@@ -44,13 +47,16 @@ static unsafe class Program
     static void UpdateIcon()
     {
         var b = _bluetooth;
-        _icon.Update(!b.Connected ? $"{b.Name}\nDisconnected" : b.Battery is { } level ? $"{b.Name}\n{level}% battery" : b.Name, dim: !b.Connected);
+        _icon.Update(!b.Connected ? $"{b.Name}\nDisconnected" : b.Battery is { } level ? $"{b.Name}\n{level}% battery" : b.Name,
+            !b.Connected ? TrayIcon.Disconnected : b.Battery ?? 100);
     }
 
     static void Refresh()
     {
         _bluetooth.Refresh();
         UpdateIcon();
+        if (_bluetooth.Connected) SetCoalescableTimer(_hwnd, BatteryTimer, BatteryMs, 0, BatteryToleranceMs);
+        else KillTimer(_hwnd, BatteryTimer);
     }
 
     [UnmanagedCallersOnly]
@@ -76,7 +82,7 @@ static unsafe class Program
                 return 0;
             case WM_TIMER:
                 KillTimer(hwnd, (nuint)wParam);
-                if ((nuint)wParam == SettleTimer) Refresh();
+                if ((nuint)wParam is SettleTimer or BatteryTimer) Refresh();
                 else if (_dwelling)
                 {
                     _dwelling = false;

@@ -3,7 +3,7 @@
 Taskbar companion for the Sony WH-1000XM6 on Windows: battery, noise control and EQ without an app window.
 
 - `src/Xmbar.Core`: RFCOMM transport, Sony V2 framing/session, XM6 command set.
-- `src/Xmbar.Tray`: `xmbar.exe`, the process that is always running. Plain Win32 on Native AOT: the icon, its menu, and the battery level Windows already has. No WinUI, no polling; ~2 MB and no CPU while idle.
+- `src/Xmbar.Tray`: `xmbar.exe`, the process that is always running. Plain Win32 on Native AOT: the icon, its menu, and the battery level Windows already has. The icon's headband is the battery gauge, re-read on hover, on connect and every 10 minutes while connected. No WinUI; ~2 MB.
 - `src/Xmbar.App`: `xmbar-flyout.exe`, the WinUI 3 flyout and the headset link. The tray starts it when the pointer rests on the icon (or on click) and it exits after 2 minutes hidden, so WinUI's ~30 MB are only in use around actual use. `--demo <state> --show --pin` renders a fixed state (disconnected, connecting, anc, ambient, off, charging, low).
 - `src/Shared/Ipc.cs`: the window messages between the two.
 - `src/Xmbar.Cli`: `xmctl`, a test CLI (`xmctl help`).
