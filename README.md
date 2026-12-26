@@ -134,3 +134,7 @@ With a real headset, `dotnet run --project src/Xmbar.Cli -- help` lists what `xm
 The protocol comes from [Sony Device Center](https://github.com/marconvcm/sony-device-center) (MIT, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)), checked against Gadgetbridge. The connected-device commands come from [SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient) and [multipoint-switcher](https://github.com/pkhr/multipoint-switcher).
 
 The picture of the headphones, in `assets` and in some pictures in `docs/images`, belongs to Sony; Sony and WH-1000XM6 are trademarks of Sony.
+
+## License
+
+[MIT](LICENSE), except the picture of the headphones.
