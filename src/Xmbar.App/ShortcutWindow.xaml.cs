@@ -137,7 +137,7 @@ public sealed partial class ShortcutWindow : Window
     void ShowKeys(uint keys)
     {
         var free = _tray?.ApplyShortcut() ?? true;
-        ShowOnButton(keys == 0 ? "None" : Name(keys));
+        ShowOnButton(KeysText(keys));
         ClearButton.IsEnabled = keys != 0;
         Problem.Text = !free ? "Another app already uses this shortcut, so it won\u2019t work here."
             : TypedCharacter(keys) is { } c ? $"On one of your keyboard layouts these keys type \u201c{c}\u201d. The shortcut will replace it."
@@ -150,6 +150,12 @@ public sealed partial class ShortcutWindow : Window
         KeysButton.Content = text;
         AutomationProperties.SetName(KeysButton, $"{KeysLabel.Text}: {text}");
     }
+
+    /// <summary>The keys as text, for other windows.</summary>
+    internal static string KeysText(uint keys) => keys == 0 ? "None" : Name(keys);
+
+    /// <summary>The modes the shortcut goes through, as in "ANC and Ambient".</summary>
+    internal static string ModesText => Choices[Math.Max(0, Array.FindIndex(Choices, c => c.Modes == Shortcut.Modes))].Label;
 
     static unsafe string Name(uint keys)
     {

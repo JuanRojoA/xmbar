@@ -4,6 +4,7 @@
     <AssemblyName>xmbar-flyout</AssemblyName>
     <RootNamespace>Xmbar.App</RootNamespace>
     <UseWinUI>true</UseWinUI>
+    <ApplicationIcon>..\..\assets\xmbar.ico</ApplicationIcon>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -27,6 +28,9 @@
   <ItemGroup>
     <Compile Include="..\Shared\*.cs" />
     <ProjectReference Include="..\Xmbar.Core\Xmbar.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\assets\*" Link="Assets\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- Unpackaged publish skips the app's own resource index and compiled XAML; without them startup fails with a XAML parse error. -->
   <Target Name="PublishXamlResources" AfterTargets="Publish">

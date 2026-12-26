@@ -17,12 +17,14 @@ public partial class App : Application
     ModePopup? _popup;
     BatteryPopup? _battery;
     ShortcutWindow? _shortcut;
+    MainWindow? _main;
     TrayLink? _tray;
     bool _refreshQueued;
 
     public App()
     {
         InitializeComponent();
+        if (Environment.GetCommandLineArgs().Contains("--light")) RequestedTheme = ApplicationTheme.Light; // screenshots
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
         UnhandledException += (_, e) => Log($"unhandled: {e.Exception}");
     }
@@ -45,10 +47,11 @@ public partial class App : Application
         // Hidden, there is nothing to redraw: opening re-reads the state. Bursts collapse into one pass.
         _service.Changed += () =>
         {
-            if (!_flyout.IsOpen || Interlocked.Exchange(ref _refreshQueued, true)) return;
-            dispatcher.TryEnqueue(() => { _refreshQueued = false; _flyout.Refresh(); });
+            if ((!_flyout.IsOpen && _main is null) || Interlocked.Exchange(ref _refreshQueued, true)) return;
+            dispatcher.TryEnqueue(() => { _refreshQueued = false; if (_flyout.IsOpen) _flyout.Refresh(); _main?.Refresh(); });
         };
         _service.LinkFailed += Log;
+        _flyout.OpenApp += OpenMain;
 #if DEBUG
         _service.Trace += Log;
         _service.Changed += () => Log($"status {_service.Status}");
@@ -65,7 +68,7 @@ public partial class App : Application
             _idle = dispatcher.CreateTimer();
             _idle.Interval = Idle;
             _idle.IsRepeating = false;
-            _idle.Tick += (_, _) => { if (_flyout.IsOpen || _shortcut is not null) _idle.Start(); else Quit(); };
+            _idle.Tick += (_, _) => { if (_flyout.IsOpen || _shortcut is not null || _main is not null) _idle.Start(); else Quit(); };
             _flyout.Hidden += _idle.Start;
             _idle.Start();
             _tray.Open();
@@ -81,6 +84,7 @@ public partial class App : Application
         if (Option("--demo-popup") is { } mode) Popup().Demo(mode);
         if (int.TryParse(Option("--demo-low"), out var low)) BatteryNotice().Show("WH-1000XM6", low, stay: true);
         if (cli.Contains("--demo-shortcut")) OpenShortcut();
+        if (cli.Contains("--app")) OpenMain();
         if (cli.Contains("--show")) dispatcher.TryEnqueue(DispatcherQueuePriority.Low, () => _flyout.Toggle(null));
     }
 
@@ -100,6 +104,16 @@ public partial class App : Application
         _battery = new BatteryPopup();
         if (_idle is not null) _battery.Hidden += _idle.Start;
         return _battery;
+    }
+
+    void OpenMain()
+    {
+        if (_main is null)
+        {
+            _main = new MainWindow(_service, OpenShortcut);
+            _main.Closed += (_, _) => { _main = null; _idle?.Start(); };
+        }
+        _main.Open(_flyout!.AppWindow.Id);
     }
 
     void OpenShortcut()
