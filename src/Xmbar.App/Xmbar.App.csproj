@@ -1,12 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <AssemblyName>xmbar</AssemblyName>
+    <AssemblyName>xmbar-flyout</AssemblyName>
     <RootNamespace>Xmbar.App</RootNamespace>
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <EventSourceSupport>false</EventSourceSupport>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);SYSLIB1054;CA1416</NoWarn>
@@ -17,9 +23,9 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.7.2" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.2" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
-    <PackageReference Include="System.Drawing.Common" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\Ipc.cs" />
     <ProjectReference Include="..\Xmbar.Core\Xmbar.Core.csproj" />
   </ItemGroup>
   <!-- Unpackaged publish skips the app's own resource index and compiled XAML; without them startup fails with a XAML parse error. -->

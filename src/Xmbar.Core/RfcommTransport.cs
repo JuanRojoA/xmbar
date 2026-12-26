@@ -49,18 +49,16 @@ public sealed class RfcommTransport : IAsyncDisposable
     {
         using var device = await BluetoothDevice.FromBluetoothAddressAsync(address)
             ?? throw new SonyDisconnectedException("Headset not found");
+        await ConnectAsync(device, ct);
+    }
 
-        RfcommDeviceService? service = null;
-        foreach (var id in ServiceIds)
-        {
-            var found = await device.GetRfcommServicesForIdAsync(RfcommServiceId.FromUuid(id), BluetoothCacheMode.Uncached);
-            if (found.Error == BluetoothError.Success && found.Services.Count > 0)
-            {
-                service = found.Services[0];
-                break;
-            }
-        }
-        if (service is null) throw new SonyDisconnectedException("Sony control service not available (headset off or out of range)");
+    public async Task ConnectAsync(BluetoothDevice device, CancellationToken ct = default)
+    {
+        // The service record Windows cached at pairing saves a query over the air (~120 ms);
+        // connecting looks the channel up again anyway, so a cached record can't go stale.
+        var service = await FindServiceAsync(device, BluetoothCacheMode.Cached)
+            ?? await FindServiceAsync(device, BluetoothCacheMode.Uncached)
+            ?? throw new SonyDisconnectedException("Sony control service not available (headset off or out of range)");
 
         var socket = new StreamSocket();
         try
@@ -79,6 +77,16 @@ public sealed class RfcommTransport : IAsyncDisposable
         _socket = socket;
         _reader = new DataReader(socket.InputStream) { InputStreamOptions = InputStreamOptions.Partial };
         _writer = new DataWriter(socket.OutputStream);
+    }
+
+    static async Task<RfcommDeviceService?> FindServiceAsync(BluetoothDevice device, BluetoothCacheMode mode)
+    {
+        foreach (var id in ServiceIds)
+        {
+            var found = await device.GetRfcommServicesForIdAsync(RfcommServiceId.FromUuid(id), mode);
+            if (found.Error == BluetoothError.Success && found.Services.Count > 0) return found.Services[0];
+        }
+        return null;
     }
 
     /// <summary>Returns the bytes received, or an empty array on EOF.</summary>

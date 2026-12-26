@@ -38,6 +38,12 @@ public static class EqPresets
         (0xa2, "custom-2", "Custom 2"),
     ];
 
+    public static int IndexOf(int id)
+    {
+        for (var i = 0; i < Xm6.Count; i++) if (Xm6[i].Id == id) return i;
+        return -1;
+    }
+
     public static string Name(int id) =>
         Xm6.FirstOrDefault(p => p.Id == id).Label ?? $"0x{id:x2}";
 

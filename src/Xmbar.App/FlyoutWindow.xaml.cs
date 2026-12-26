@@ -74,9 +74,13 @@ public sealed partial class FlyoutWindow : Window
         Show();
     }
 
+    public bool IsOpen => _visible;
+    public event Action? Shown, Hidden;
+
     void Show()
     {
         _service.Hold(true);
+        Shown?.Invoke();
         Refresh();
         PlaceAboveTaskbar();
         AppWindow.Show(true);
@@ -98,6 +102,7 @@ public sealed partial class FlyoutWindow : Window
         WatchForeground(false);
         AppWindow.Hide();
         _service.Hold(false);
+        Hidden?.Invoke();
     }
 
     IntPtr Hwnd => Win32Interop.GetWindowFromWindowId(AppWindow.Id);
@@ -234,7 +239,7 @@ public sealed partial class FlyoutWindow : Window
                 AmbientFadeIn.Begin();
             AmbientPanel.Visibility = ambientVisible;
 
-            EqBox.SelectedItem = EqBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (int)i.Tag == state.Equalizer?.Preset);
+            EqBox.SelectedIndex = state.Equalizer is { } eq ? EqPresets.IndexOf(eq.Preset) : -1;
             DseeSwitch.IsOn = state.Dsee == true;
             StcSwitch.IsOn = state.SpeakToChat == true;
 

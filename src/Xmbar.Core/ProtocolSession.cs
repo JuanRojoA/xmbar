@@ -206,16 +206,14 @@ public sealed class ProtocolSession : IAsyncDisposable
 
     static async Task<T> Await<T>(Task<T> task, TimeSpan? timeout, string what)
     {
-        var done = await Task.WhenAny(task, Task.Delay(timeout ?? DefaultTimeout));
-        if (done != task) throw new SonyTimeoutException($"Timed out waiting for {what}");
-        return await task;
+        try { return await task.WaitAsync(timeout ?? DefaultTimeout); }
+        catch (TimeoutException) { throw new SonyTimeoutException($"Timed out waiting for {what}"); }
     }
 
     static async Task Await(Task task, TimeSpan? timeout, string what)
     {
-        var done = await Task.WhenAny(task, Task.Delay(timeout ?? DefaultTimeout));
-        if (done != task) throw new SonyTimeoutException($"Timed out waiting for {what}");
-        await task;
+        try { await task.WaitAsync(timeout ?? DefaultTimeout); }
+        catch (TimeoutException) { throw new SonyTimeoutException($"Timed out waiting for {what}"); }
     }
 
     int _disposed;

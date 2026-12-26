@@ -39,7 +39,7 @@ try
     switch (argList[0])
     {
         case "status":
-            var s = await hs.RefreshAsync();
+            var s = await hs.RefreshAsync(codec: true);
             Console.WriteLine($"{target.Name} ({target.AddressText})");
             Console.WriteLine($"  battery   {(s.Battery is { } b ? $"{b.Level}%{(b.Charging ? " charging" : "")}" : "?")}");
             Console.WriteLine($"  noise     {Describe(s.NoiseControl)}");

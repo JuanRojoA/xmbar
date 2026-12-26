@@ -4,13 +4,18 @@ using Xmbar.Core;
 
 namespace Xmbar.App;
 
+/// <summary>
+/// The flyout process. The tray (xmbar.exe) starts it when a click is likely; it exits on its
+/// own after <see cref="Idle"/> hidden, giving WinUI's memory back.
+/// </summary>
 public partial class App : Application
 {
-    static Mutex? _instance;
+    static readonly TimeSpan Idle = TimeSpan.FromMinutes(2);
 
-    HeadsetService? _service;
-    TrayIcon? _tray;
+    readonly HeadsetService _service = new();
     FlyoutWindow? _flyout;
+    TrayLink? _tray;
+    bool _refreshQueued;
 
     public App()
     {
@@ -28,67 +33,76 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _instance = new Mutex(true, @"Local\xmbar", out var created);
-        if (!created)
+        var cli = Environment.GetCommandLineArgs();
+        string? Option(string name) => Array.IndexOf(cli, name) is var i and >= 0 && i + 1 < cli.Length ? cli[i + 1] : null;
+
+        var dispatcher = DispatcherQueue.GetForCurrentThread();
+        _flyout = new FlyoutWindow(_service);
+
+        // Hidden, there is nothing to redraw: opening re-reads the state. Bursts collapse into one pass.
+        _service.Changed += () =>
         {
-            Exit();
-            return;
+            if (!_flyout.IsOpen || Interlocked.Exchange(ref _refreshQueued, true)) return;
+            dispatcher.TryEnqueue(() => { _refreshQueued = false; _flyout.Refresh(); });
+        };
+#if DEBUG
+        _service.Trace += Log;
+        _service.Changed += () => Log($"status {_service.Status}");
+#endif
+
+        if (nint.TryParse(Option("--tray"), out var tray))
+        {
+            _tray = new TrayLink(tray);
+            _tray.Toggle += anchor => _flyout.Toggle(anchor);
+            _tray.Quit += Quit;
+            var idle = dispatcher.CreateTimer();
+            idle.Interval = Idle;
+            idle.IsRepeating = false;
+            idle.Tick += (_, _) => Quit();
+            _flyout.Shown += idle.Stop;
+            _flyout.Hidden += idle.Start;
+            idle.Start();
+            _tray.Open();
         }
 
-        var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        _service = new HeadsetService();
-        _flyout = new FlyoutWindow(_service);
-        _tray = new TrayIcon();
-        _tray.Clicked += anchor => _flyout.Toggle(anchor);
-        _tray.ExitRequested += Quit;
-
-        _service.Changed += () => dispatcher.TryEnqueue(() =>
-        {
-            _tray.Update(_service.Status, _service.DeviceName, _service.State.Battery);
-            _flyout.Refresh();
-        });
-#if DEBUG
-        _service.Trace += s => Log(s);
-        _service.Changed += () => Log($"status {_service.Status} battery {_service.State.Battery?.Level}");
-#endif
-        _tray.Update(_service.Status, _service.DeviceName, null);
-
-        var cli = Environment.GetCommandLineArgs();
-        var demo = Array.IndexOf(cli, "--demo") is var i and >= 0 && i + 1 < cli.Length ? cli[i + 1] : null;
-        if (demo is null) _service.Start();
+        if (Option("--demo") is { } demo) ShowDemo(demo);
         else
         {
-            static HeadsetState Connected(int battery, NoiseControl nc, bool charging = false, int eq = 0) => new()
-            {
-                Battery = new Battery(battery, charging),
-                NoiseControl = nc,
-                Equalizer = new Equalizer(eq, [6, 6, 6, 6, 6, 6, 6, 6, 6, 6]),
-                Dsee = false,
-                SpeakToChat = false,
-            };
-            var anc = new NoiseControl(NoiseMode.NoiseCancelling, 12, false);
-            var (status, state) = demo switch
-            {
-                "connecting" => (LinkStatus.Connecting, new HeadsetState()),
-                "anc" => (LinkStatus.Connected, Connected(87, anc)),
-                "ambient" => (LinkStatus.Connected, Connected(87, new NoiseControl(NoiseMode.Ambient, 12, true))),
-                "off" => (LinkStatus.Connected, Connected(87, anc with { Mode = NoiseMode.Off })),
-                "charging" => (LinkStatus.Connected, Connected(45, anc, charging: true)),
-                "low" => (LinkStatus.Connected, Connected(12, anc, eq: 0x30)),
-                _ => (LinkStatus.Searching, new HeadsetState()),
-            };
-            _service.SetDemo(status, state);
+            ulong.TryParse(Option("--device"), System.Globalization.NumberStyles.HexNumber, null, out var address);
+            _service.Start(address, TrayLink.Load(Option("--state")));
         }
 
-        if (Environment.GetCommandLineArgs().Contains("--show"))
-            dispatcher.TryEnqueue(DispatcherQueuePriority.Low, () => _flyout.Toggle(null));
+        if (cli.Contains("--show")) dispatcher.TryEnqueue(DispatcherQueuePriority.Low, () => _flyout.Toggle(null));
+    }
+
+    void ShowDemo(string demo)
+    {
+        static HeadsetState Connected(int battery, NoiseControl nc, bool charging = false, int eq = 0) => new()
+        {
+            Battery = new Battery(battery, charging),
+            NoiseControl = nc,
+            Equalizer = new Equalizer(eq, [6, 6, 6, 6, 6, 6, 6, 6, 6, 6]),
+            Dsee = false,
+            SpeakToChat = false,
+        };
+        var anc = new NoiseControl(NoiseMode.NoiseCancelling, 12, false);
+        var (status, state) = demo switch
+        {
+            "connecting" => (LinkStatus.Connecting, new HeadsetState()),
+            "anc" => (LinkStatus.Connected, Connected(87, anc)),
+            "ambient" => (LinkStatus.Connected, Connected(87, new NoiseControl(NoiseMode.Ambient, 12, true))),
+            "off" => (LinkStatus.Connected, Connected(87, anc with { Mode = NoiseMode.Off })),
+            "charging" => (LinkStatus.Connected, Connected(45, anc, charging: true)),
+            "low" => (LinkStatus.Connected, Connected(12, anc, eq: 0x30)),
+            _ => (LinkStatus.Searching, new HeadsetState()),
+        };
+        _service.SetDemo(status, state);
     }
 
     async void Quit()
     {
-        _tray?.Dispose();
-        if (_service is not null) await _service.DisposeAsync();
-        _flyout?.Close();
-        Exit();
+        _tray?.Save(_service.State);
+        await _service.DisposeAsync();
+        Environment.Exit(0);
     }
 }

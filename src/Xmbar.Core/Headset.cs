@@ -1,3 +1,5 @@
+using Windows.Devices.Bluetooth;
+
 namespace Xmbar.Core;
 
 /// <summary>
@@ -30,8 +32,15 @@ public sealed class Headset : IAsyncDisposable
 
     public static async Task<Headset> ConnectAsync(ulong address, Action<string>? trace = null, CancellationToken ct = default)
     {
+        using var device = await BluetoothDevice.FromBluetoothAddressAsync(address)
+            ?? throw new SonyDisconnectedException("Headset not found");
+        return await ConnectAsync(device, trace, ct);
+    }
+
+    public static async Task<Headset> ConnectAsync(BluetoothDevice device, Action<string>? trace = null, CancellationToken ct = default)
+    {
         var transport = new RfcommTransport();
-        await transport.ConnectAsync(address, ct);
+        await transport.ConnectAsync(device, ct);
         var session = new ProtocolSession(transport);
         if (trace is not null) session.Trace += trace;
         session.Start();
@@ -50,14 +59,15 @@ public sealed class Headset : IAsyncDisposable
         return headset;
     }
 
-    public async Task<HeadsetState> RefreshAsync()
+    /// <summary>Reads everything the flyout shows; the codec too when asked.</summary>
+    public async Task<HeadsetState> RefreshAsync(bool codec = false)
     {
-        await Try(GetBatteryAsync);
         await Try(GetNoiseControlAsync);
+        await Try(GetBatteryAsync);
         await Try(GetEqualizerAsync);
         await Try(GetDseeAsync);
         await Try(GetSpeakToChatAsync);
-        await Try(GetCodecAsync);
+        if (codec) await Try(GetCodecAsync);
         return State;
 
         static async Task Try<T>(Func<Task<T>> f)
@@ -203,7 +213,7 @@ public sealed class Headset : IAsyncDisposable
             case 0x57 or 0x59 when ParseEqualizer(p) is { } eq:
                 Update(State with { Equalizer = eq }, notify: true);
                 break;
-            case 0x13 or 0x15 when p.Length >= 3 && p[1] == 0x02:
+            case 0x13 or 0x15 when State.Codec is not null && p.Length >= 3 && p[1] == 0x02:
                 _ = Task.Run(async () => { try { await GetCodecAsync(); StateChanged?.Invoke(State); } catch { } });
                 break;
             default:

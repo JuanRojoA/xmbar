@@ -1,5 +1,4 @@
 using Windows.Devices.Bluetooth;
-using Windows.Devices.Enumeration;
 
 namespace Xmbar.Core;
 
@@ -12,18 +11,17 @@ public enum LinkStatus { Searching, Idle, Connecting, Connected }
 /// <summary>
 /// Opens the control link to the paired XM6 only while someone holds it (the flyout is open),
 /// and closes it <see cref="Linger"/> after the last release: the headset accepts one control
-/// link at a time, so keeping it open would lock out the phone app. Without a link the battery
-/// level comes from Windows (hands-free profile). Retries with backoff and drops a link that
-/// stops answering. All events are raised on background threads.
+/// link at a time, so keeping it open would lock out the phone app. Waits on Bluetooth events
+/// rather than polling, retries with backoff and drops a link that stops answering. All events
+/// are raised on background threads.
 /// </summary>
 public sealed class HeadsetService : IAsyncDisposable
 {
     static readonly TimeSpan[] Backoff = [.. new[] { 1, 2, 4, 8, 16, 30 }.Select(s => TimeSpan.FromSeconds(s))];
     static readonly TimeSpan BatteryPoll = TimeSpan.FromMinutes(5);
-    static readonly TimeSpan IdlePoll = TimeSpan.FromMinutes(1);
+    static readonly TimeSpan DevicePoll = TimeSpan.FromSeconds(30); // only while no XM6 is paired
     static readonly TimeSpan Linger = TimeSpan.FromSeconds(15);
     static readonly TimeSpan LinkWait = TimeSpan.FromSeconds(6);
-    const string BatteryKey = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2"; // DEVPKEY_Bluetooth_Battery
 
     readonly CancellationTokenSource _cts = new();
     TaskCompletionSource _signal = NewSignal();
@@ -33,25 +31,16 @@ public sealed class HeadsetService : IAsyncDisposable
     int _consecutiveTimeouts;
     volatile bool _held;
     HeadsetState? _last;          // state of the last link, shown while reconnecting
-    Battery? _windowsBattery;
+    ulong _address;
     TaskCompletionSource _linked = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public LinkStatus Status { get; private set; } = LinkStatus.Searching;
+    public LinkStatus Status { get; private set; } = LinkStatus.Idle;
     public string? DeviceName { get; private set; }
 
-    public HeadsetState State
-    {
-        get
-        {
-            if (_demo is not null) return _demo;
-            if (_headset?.State is { } live) return live;
-            var state = _last ?? new HeadsetState();
-            return _windowsBattery is null ? state : state with { Battery = _windowsBattery };
-        }
-    }
+    public HeadsetState State => _demo ?? _headset?.State ?? _last ?? new HeadsetState();
 
     /// <summary>True once a link has delivered state, so the controls can show it while reconnecting.</summary>
-    public bool HasState => _demo is not null || _last is not null || _headset is not null;
+    public bool HasState => State.NoiseControl is not null;
 
     /// <summary>Asks for the control link (true) or lets it close after <see cref="Linger"/> (false).</summary>
     public void Hold(bool held)
@@ -88,7 +77,14 @@ public sealed class HeadsetService : IAsyncDisposable
     public event Action? Changed;
     public event Action<string>? Trace;
 
-    public void Start() => _loop = Task.Run(RunAsync);
+    /// <param name="address">The headset's address if known; saves enumerating paired devices.</param>
+    /// <param name="last">Settings from an earlier run, shown until the link delivers fresh ones.</param>
+    public void Start(ulong address = 0, HeadsetState? last = null)
+    {
+        _address = address;
+        _last = last;
+        _loop = Task.Run(RunAsync);
+    }
 
     async Task RunAsync()
     {
@@ -97,30 +93,26 @@ public sealed class HeadsetService : IAsyncDisposable
         {
             try
             {
-                var target = (await RfcommTransport.FindPairedAsync(IsXm6)).FirstOrDefault(h => h.Connected);
-                if (target is null)
+                var signal = _signal.Task;
+                var device = await GetDeviceAsync();
+                if (device?.ConnectionStatus != BluetoothConnectionStatus.Connected)
                 {
-                    _windowsBattery = null;
                     SetStatus(LinkStatus.Searching);
-                    await WatchForConnectionAsync(TimeSpan.FromSeconds(30));
+                    await WaitAsync(signal, device is null ? DevicePoll : Timeout.InfiniteTimeSpan);
                     attempt = 0;
                     continue;
                 }
-
-                DeviceName = target.Name;
                 if (!_held)
                 {
-                    attempt = 0;
-                    await ReadWindowsBatteryAsync();
                     SetStatus(LinkStatus.Idle);
-                    Changed?.Invoke();
-                    await WatchForConnectionAsync(IdlePoll, untilHeld: true);
+                    await WaitAsync(signal, Timeout.InfiniteTimeSpan);
+                    attempt = 0;
                     continue;
                 }
 
                 // Only the first attempt shows as connecting; retries stay quiet behind "Disconnected".
                 if (attempt == 0) SetStatus(LinkStatus.Connecting);
-                await using var headset = await Headset.ConnectAsync(target.Address, s => Trace?.Invoke(s), _cts.Token);
+                await using var headset = await Headset.ConnectAsync(device, Trace, _cts.Token);
                 _headset = headset;
                 _consecutiveTimeouts = 0;
                 attempt = 0;
@@ -136,7 +128,7 @@ public sealed class HeadsetService : IAsyncDisposable
                 var lastPoll = DateTime.UtcNow;
                 while (!closed.Task.IsCompleted && !_cts.IsCancellationRequested)
                 {
-                    var signal = _signal.Task;
+                    signal = _signal.Task;
                     if (!_held)
                     {
                         // Linger, then hand the channel back unless someone holds it again.
@@ -160,7 +152,10 @@ public sealed class HeadsetService : IAsyncDisposable
                 Trace?.Invoke($"link: {ex.Message}");
                 var delay = Backoff[Math.Min(attempt++, Backoff.Length - 1)];
                 SetStatus(LinkStatus.Searching);
-                try { await Task.Delay(delay, _cts.Token); } catch (OperationCanceledException) { break; }
+                // Reopening the flyout or a reconnect retries at once instead of sitting out the backoff.
+                var signal = _signal.Task;
+                try { await WaitAsync(signal, delay); } catch (OperationCanceledException) { break; }
+                if (signal.IsCompleted) attempt = 0;
                 continue;
             }
             finally
@@ -174,37 +169,21 @@ public sealed class HeadsetService : IAsyncDisposable
         }
     }
 
-    /// <summary>Battery level Windows reads over the hands-free profile; no charging flag.</summary>
-    async Task ReadWindowsBatteryAsync()
+    /// <summary>The paired XM6, kept open so its connection events keep arriving.</summary>
+    async Task<BluetoothDevice?> GetDeviceAsync()
     {
-        try
-        {
-            var devices = await DeviceInformation.FindAllAsync(
-                "System.ItemNameDisplay:~~\"WH-1000XM6\"", [BatteryKey], DeviceInformationKind.Device);
-            var level = devices.Select(d => d.Properties.TryGetValue(BatteryKey, out var v) ? v : null)
-                .OfType<byte>().Cast<byte?>().FirstOrDefault();
-            _windowsBattery = level is { } l ? new Battery(l, false) : null;
-        }
-        catch (Exception ex) { Trace?.Invoke($"battery: {ex.Message}"); }
+        if (_device is not null) return _device;
+        if (_address == 0)
+            _address = (await RfcommTransport.FindPairedAsync(IsXm6)).OrderByDescending(h => h.Connected).FirstOrDefault()?.Address ?? 0;
+        if (_address == 0) return null;
+        _device = await BluetoothDevice.FromBluetoothAddressAsync(_address);
+        if (_device is null) { _address = 0; return null; }
+        _device.ConnectionStatusChanged += (_, _) => Wake();
+        DeviceName = _device.Name;
+        return _device;
     }
 
     static bool IsXm6(string name) => name.Contains("WH-1000XM6", StringComparison.OrdinalIgnoreCase);
-
-    async Task WatchForConnectionAsync(TimeSpan timeout, bool untilHeld = false)
-    {
-        // Wake on a Bluetooth connection change, a hold change, or after the timeout.
-        var paired = (await RfcommTransport.FindPairedAsync(IsXm6)).FirstOrDefault();
-        if (paired is not null && _device?.BluetoothAddress != paired.Address)
-        {
-            _device?.Dispose();
-            _device = await BluetoothDevice.FromBluetoothAddressAsync(paired.Address);
-            if (_device is not null) _device.ConnectionStatusChanged += (_, _) => Wake();
-            DeviceName ??= paired.Name;
-        }
-        var signal = _signal.Task;
-        if (untilHeld && _held) return;
-        await WaitAsync(signal, timeout);
-    }
 
     void SetStatus(LinkStatus status)
     {
