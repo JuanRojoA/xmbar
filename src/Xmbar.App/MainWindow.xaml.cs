@@ -23,13 +23,15 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
-        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
+        void MatchCaptionButtons() => AppWindow.TitleBar.PreferredTheme = Root.ActualTheme == ElementTheme.Light ? TitleBarTheme.Light : TitleBarTheme.Dark;
+        MatchCaptionButtons();
+        Root.ActualThemeChanged += (_, _) => MatchCaptionButtons();
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "xmbar.ico"));
 
         _controls = new HeadsetControls(service, DispatcherQueue, Refresh)
         {
             Modes = ModeGroup, Ambient = new Reveal(AmbientHost, 110), Level = LevelSlider, LevelText = LevelText, Voice = VoiceSwitch,
-            Equalizer = EqBox, Dsee = DseeSwitch, SpeakToChat = StcSwitch, Sources = SourceGroup, SourcesHost = SourcePanel,
+            Equalizer = EqBox, Bands = BandsView, FlattenButton = FlattenButton, Dsee = DseeSwitch, SpeakToChat = StcSwitch, Sources = SourceGroup, SourcesHost = SourcePanel,
         }.Attach();
 
         Activated += (_, e) =>

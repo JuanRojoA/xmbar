@@ -124,11 +124,17 @@
                         </StackPanel>
 
                         <StackPanel Spacing="10">
-                            <TextBlock Text="Sound" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <Grid MinHeight="32">
+                                <TextBlock Text="Equalizer" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                    <Button x:Name="FlattenButton" Content="Reset" VerticalAlignment="Center" Visibility="Collapsed" Style="{StaticResource SubtleButtonStyle}"
+                                            ToolTipService.ToolTip="Set every band to 0" />
+                                    <ComboBox x:Name="EqBox" Width="168" VerticalAlignment="Center" AutomationProperties.Name="Equalizer" />
+                                </StackPanel>
+                            </Grid>
                             <StackPanel Spacing="4">
                                 <Grid Style="{StaticResource Card}">
-                                    <TextBlock Text="Equalizer" Style="{StaticResource CardText}" />
-                                    <ComboBox x:Name="EqBox" Width="168" HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.Name="Equalizer" />
+                                    <local:EqualizerView x:Name="BandsView" Margin="0,14,0,12" MaxWidth="720" />
                                 </Grid>
                                 <Grid Style="{StaticResource Card}">
                                     <TextBlock Text="DSEE Extreme" Style="{StaticResource CardText}" />

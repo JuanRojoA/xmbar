@@ -19,6 +19,9 @@ sealed class HeadsetControls
     public required TextBlock LevelText { get; init; }
     public required ToggleSwitch Voice { get; init; }
     public required ComboBox Equalizer { get; init; }
+    /// <summary>The band editor and the button that flattens it; only the main window has them.</summary>
+    public EqualizerView? Bands { get; init; }
+    public Button? FlattenButton { get; init; }
     public required ToggleSwitch Dsee { get; init; }
     public required ToggleSwitch SpeakToChat { get; init; }
     public required Segmented Sources { get; init; }
@@ -30,6 +33,8 @@ sealed class HeadsetControls
     readonly DispatcherQueueTimer _levelTimer;
     readonly Choice<NoiseMode> _mode;
     readonly Choice<string> _source; // address
+    readonly Choice<Core.Equalizer> _equalizer; // without bands: just the preset
+    int _preset = -1; // shown
     IReadOnlyList<ConnectedDevice> _devices = [];
     bool _updating;
 
@@ -39,6 +44,7 @@ sealed class HeadsetControls
         (_service, _refresh) = (service, refresh);
         _mode = new(service, (h, mode) => h.SetNoiseModeAsync(mode), refresh);
         _source = new(service, (h, address) => h.PlayFromAsync(address), refresh); // refused: the selection goes back
+        _equalizer = new(service, (h, eq) => eq.Bands.Length > 0 ? h.SetEqualizerBandsAsync(eq.Bands, eq.Preset) : h.SetEqualizerPresetAsync(eq.Preset), refresh);
         _levelTimer = dispatcher.CreateTimer();
         _levelTimer.Interval = TimeSpan.FromMilliseconds(180);
         _levelTimer.IsRepeating = false;
@@ -72,11 +78,21 @@ sealed class HeadsetControls
         };
         Equalizer.SelectionChanged += (_, _) =>
         {
-            if (Equalizer.SelectedItem is ComboBoxItem { Tag: int preset }) Send(h => h.SetEqualizerPresetAsync(preset));
+            if (!_updating && Equalizer.SelectedItem is ComboBoxItem { Tag: int preset }) _equalizer.Pick(new Core.Equalizer(preset, []));
         };
+        if (Bands is not null) Bands.Changed += SetBands;
+        if (FlattenButton is not null) FlattenButton.Click += (_, _) => SetBands([.. Enumerable.Repeat(6, 10)]);
         Dsee.Toggled += (_, _) => { var on = Dsee.IsOn; Send(h => h.SetDseeAsync(on)); };
         SpeakToChat.Toggled += (_, _) => { var on = SpeakToChat.IsOn; Send(h => h.SetSpeakToChatAsync(on)); };
         return this;
+    }
+
+    /// <summary>The fixed presets can't be changed: from one of those, the bands go to Manual.</summary>
+    void SetBands(int[] bands)
+    {
+        // A preset was just picked and its bands aren't in yet: these are the last one's, don't save them in it.
+        if (_equalizer.TryGet(out var pending) && pending.Bands.Length == 0) return;
+        _equalizer.Pick(new Core.Equalizer(EqPresets.IsEditable(_preset) ? _preset : EqPresets.Manual, bands));
     }
 
     async void Send(Func<Headset, Task> command)
@@ -101,7 +117,11 @@ sealed class HeadsetControls
                 LevelText.Text = ((int)Level.Value).ToString();
                 Voice.IsOn = nc.FocusOnVoice;
             }
-            Equalizer.SelectedIndex = state.Equalizer is { } eq ? EqPresets.IndexOf(eq.Preset) : -1;
+            var eq = _equalizer.TryGet(out var wantedEq) ? wantedEq : state.Equalizer;
+            _preset = eq?.Preset ?? -1;
+            Equalizer.SelectedIndex = EqPresets.IndexOf(_preset);
+            Bands?.Show(eq?.Bands ?? []);
+            FlattenButton?.Visibility = Bands is { IsFlat: false } && EqPresets.IsEditable(_preset) ? Visibility.Visible : Visibility.Collapsed;
             Dsee.IsOn = state.Dsee == true;
             SpeakToChat.IsOn = state.SpeakToChat == true;
 

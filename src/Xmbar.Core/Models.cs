@@ -47,6 +47,11 @@ public static class EqPresets
         (0xa2, "custom-2", "Custom 2"),
     ];
 
+    public const int Manual = 0xa0;
+
+    /// <summary>Whether its bands can be changed; the headset keeps them.</summary>
+    public static bool IsEditable(int id) => id is >= Manual and <= 0xa2;
+
     public static int IndexOf(int id)
     {
         for (var i = 0; i < Xm6.Count; i++) if (Xm6[i].Id == id) return i;

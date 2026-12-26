@@ -145,10 +145,10 @@ public sealed class Headset : IAsyncDisposable
         await GetEqualizerAsync();
     }
 
-    // 58 04 a0 <n> <b1..bn>
-    public async Task SetEqualizerBandsAsync(IReadOnlyList<int> bands)
+    // 58 04 <preset> <n> <b1..bn>: saves them in an editable preset and selects it
+    public async Task SetEqualizerBandsAsync(IReadOnlyList<int> bands, int preset = EqPresets.Manual)
     {
-        var payload = new List<byte> { 0x58, EqType, 0xa0, (byte)bands.Count };
+        var payload = new List<byte> { 0x58, EqType, (byte)preset, (byte)bands.Count };
         payload.AddRange(bands.Select(b => (byte)Math.Clamp(b, 0, 12)));
         await _session.SendAsync([.. payload]);
         await GetEqualizerAsync();

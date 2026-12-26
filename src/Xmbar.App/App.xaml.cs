@@ -159,6 +159,7 @@ public partial class App : Application
             "low" => (LinkStatus.Connected, Connected(12, anc, eq: 0x30)),
             "devices" => (LinkStatus.Connected, Connected(87, anc) with { Devices = [new("1", "JUAN-PC", false), new("2", "Juan\u2019s iPhone", true)] }),
             "longnames" => (LinkStatus.Connected, Connected(87, new NoiseControl(NoiseMode.Ambient, 12, true)) with { Devices = [new("1", "DESKTOP-7QK2M4X-OFFICE", true), new("2", "Living room television", false)] }),
+            "eq" => (LinkStatus.Connected, Connected(87, anc) with { Equalizer = new Equalizer(0xa1, [9, 10, 8, 6, 5, 5, 6, 7, 9, 8]) }),
             "inuse" => (LinkStatus.InUse, new HeadsetState()),
             _ => (LinkStatus.Searching, new HeadsetState()),
         };
