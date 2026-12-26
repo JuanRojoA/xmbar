@@ -1,20 +1,31 @@
-# Builds both processes (in parallel) and installs them to %LOCALAPPDATA%\Programs\xmbar.
+#requires -Version 7
+<#
+.SYNOPSIS
+Builds both processes and installs them, replacing the version that's running.
+.PARAMETER To
+Where to. Everything else in that folder is removed.
+.PARAMETER BuildOnly
+Leaves the result in artifacts/App.
+#>
 param([string]$To = "$env:LOCALAPPDATA\Programs\xmbar", [switch]$BuildOnly)
 $ErrorActionPreference = 'Stop'
-$env:PATH = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer;$env:PATH" # vswhere, for the AOT linker
+$env:PATH = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer;$env:PATH" # vswhere, for the native linker
 
-$staging = "$PSScriptRoot\artifacts"
-if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
-$builds = 'Tray', 'App' | ForEach-Object {
-    $project = "$PSScriptRoot\src\Xmbar.$_"
-    Start-Process dotnet "publish `"$project`" -c Release -v q -nologo -o `"$staging\$_`"" -NoNewWindow -PassThru
+$artifacts = "$PSScriptRoot\artifacts"
+if (Test-Path $artifacts) { Remove-Item $artifacts -Recurse -Force }
+
+# Both at once, with what they share built first: two builds can't write the same files.
+dotnet build "$PSScriptRoot\src\Xmbar.Common" -c Release -v quiet -nologo
+if ($LASTEXITCODE) { throw "Couldn't build Xmbar.Common" }
+'Tray', 'App' | ForEach-Object -Parallel {
+    dotnet publish "$using:PSScriptRoot\src\Xmbar.$_" -c Release -o "$using:artifacts\$_" -v quiet -nologo
+    if ($LASTEXITCODE) { throw "Couldn't build Xmbar.$_" }
 }
-$builds | ForEach-Object { $null = $_.Handle; $_.WaitForExit(); if ($_.ExitCode) { throw 'Build failed' } }
-Copy-Item "$staging\Tray\xmbar.exe" "$staging\App"
+Copy-Item "$artifacts\Tray\xmbar.exe" "$artifacts\App"
 if ($BuildOnly) { return }
 
-Get-Process xmbar, xmbar-flyout -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process
-robocopy "$staging\App" $To /MIR /NJH /NJS /NDL /NFL /NP | Out-Null
-if ($LASTEXITCODE -ge 8) { throw "Copy failed ($LASTEXITCODE)" }
-$global:LASTEXITCODE = 0
+Get-Process xmbar, xmbar-flyout -ErrorAction Ignore | Stop-Process -Force -PassThru | Wait-Process
+robocopy "$artifacts\App" $To /MIR /NJH /NJS /NDL /NFL /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "Couldn't copy to $To (robocopy $LASTEXITCODE)" }
+$global:LASTEXITCODE = 0 # robocopy's 1 to 7 are fine
 Start-Process "$To\xmbar.exe"

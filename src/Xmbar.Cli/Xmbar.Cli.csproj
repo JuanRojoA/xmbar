@@ -1,10 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- For trying things on a real headset from a terminal. Not installed with the app. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>xmctl</AssemblyName>
-    <RootNamespace>Xmbar.Cli</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Xmbar.Core\Xmbar.Core.csproj" />
+    <InternalsVisibleTo Include="Xmbar.Tests" />
   </ItemGroup>
 </Project>

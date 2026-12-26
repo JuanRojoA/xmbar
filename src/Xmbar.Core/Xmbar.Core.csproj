@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <RootNamespace>Xmbar.Core</RootNamespace>
-  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Xmbar.Common\Xmbar.Common.csproj" />
+    <InternalsVisibleTo Include="Xmbar.Tests" />
+  </ItemGroup>
 </Project>

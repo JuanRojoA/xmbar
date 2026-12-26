@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What the windows show and do, without any UI, so that it can be tested. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Xmbar.Common\Xmbar.Common.csproj" />
+    <ProjectReference Include="..\Xmbar.Core\Xmbar.Core.csproj" />
+    <InternalsVisibleTo Include="Xmbar.Tests" />
+  </ItemGroup>
+</Project>

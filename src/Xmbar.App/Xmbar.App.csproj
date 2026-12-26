@@ -5,38 +5,52 @@
     <RootNamespace>Xmbar.App</RootNamespace>
     <UseWinUI>true</UseWinUI>
     <ApplicationIcon>..\..\assets\xmbar.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
-    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Program.cs has our own -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup>
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <EventSourceSupport>false</EventSourceSupport>
-    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <NoWarn>$(NoWarn);SYSLIB1054;CA1416</NoWarn>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Only the parts xmbar uses; the meta-package adds ~70 MB of AI/ML/Search runtimes. -->
-    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.7.2" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.2" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+    <!-- Only the parts xmbar uses; the Microsoft.WindowsAppSDK package adds ~70 MB of AI, ML and search -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
+    <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\Shared\*.cs" />
+    <ProjectReference Include="..\Xmbar.Common\Xmbar.Common.csproj" />
     <ProjectReference Include="..\Xmbar.Core\Xmbar.Core.csproj" />
+    <ProjectReference Include="..\Xmbar.ViewModels\Xmbar.ViewModels.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="..\..\assets\*" Link="Assets\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content
+      Include="..\..\assets\*"
+      Link="Assets\%(Filename)%(Extension)"
+      CopyToOutputDirectory="PreserveNewest"
+      CopyToPublishDirectory="PreserveNewest"
+    />
   </ItemGroup>
-  <!-- Unpackaged publish skips the app's own resource index and compiled XAML; without them startup fails with a XAML parse error. -->
+  <!-- Publishing an unpackaged app leaves out its resource index and compiled XAML, and it can't start without them. -->
   <Target Name="PublishXamlResources" AfterTargets="Publish">
     <ItemGroup>
-      <_XmbarResources Include="$(OutDir)$(AssemblyName).pri;$(OutDir)*.xbf" />
+      <_CompiledXaml Include="$(OutDir)**\*.xbf" Exclude="$(PublishDir)**" />
     </ItemGroup>
-    <Copy SourceFiles="@(_XmbarResources)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(OutDir)$(AssemblyName).pri" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Copy
+      SourceFiles="@(_CompiledXaml)"
+      DestinationFiles="@(_CompiledXaml->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')"
+      SkipUnchangedFiles="true"
+    />
   </Target>
 </Project>

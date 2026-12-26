@@ -1,0 +1,285 @@
+<Window
+  x:Class="Xmbar.App.Views.MainWindow"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:controls="using:Xmbar.App.Controls"
+  xmlns:views="using:Xmbar.App.Views"
+  xmlns:vm="using:Xmbar.ViewModels"
+  x:DefaultBindMode="OneWay"
+  Title="xmbar"
+>
+  <Window.SystemBackdrop>
+    <MicaBackdrop />
+  </Window.SystemBackdrop>
+
+  <Grid x:Name="Root">
+    <Grid.Resources>
+      <ResourceDictionary>
+        <ResourceDictionary.ThemeDictionaries>
+          <ResourceDictionary x:Key="Default">
+            <!-- Lifted: true black disappears on a dark window -->
+            <BitmapImage
+              x:Key="HeadsetPicture"
+              UriSource="ms-appx:///Assets/wh-1000xm6-black-on-dark.png"
+              DecodePixelType="Logical"
+              DecodePixelHeight="380"
+            />
+          </ResourceDictionary>
+          <ResourceDictionary x:Key="Light">
+            <BitmapImage
+              x:Key="HeadsetPicture"
+              UriSource="ms-appx:///Assets/wh-1000xm6-black.png"
+              DecodePixelType="Logical"
+              DecodePixelHeight="380"
+            />
+          </ResourceDictionary>
+        </ResourceDictionary.ThemeDictionaries>
+
+        <Style TargetType="controls:SettingRow" BasedOn="{StaticResource SettingCard}" />
+        <Style x:Key="SectionTitle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+          <Setter Property="VerticalAlignment" Value="Center" />
+          <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+        </Style>
+      </ResourceDictionary>
+    </Grid.Resources>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="32" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="336" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <Grid x:Name="Bar" Grid.ColumnSpan="2" Background="Transparent">
+      <TextBlock Text="xmbar" Margin="16,0" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" />
+    </Grid>
+
+    <!-- The headset -->
+    <Grid Grid.Row="1" Padding="24,8,24,24" RowSpacing="20">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="64" />
+      </Grid.RowDefinitions>
+      <Image
+        Source="{ThemeResource HeadsetPicture}"
+        MaxHeight="380"
+        Stretch="Uniform"
+        Opacity="{x:Bind views:MainWindow.PictureOpacity(ViewModel.IsAway)}"
+        AutomationProperties.AccessibilityView="Raw"
+      >
+        <Image.OpacityTransition>
+          <ScalarTransition Duration="0:0:0.25" />
+        </Image.OpacityTransition>
+      </Image>
+      <StackPanel Grid.Row="1" Spacing="4">
+        <TextBlock
+          Text="{x:Bind ViewModel.DeviceName}"
+          Style="{StaticResource TitleTextBlockStyle}"
+          TextTrimming="CharacterEllipsis"
+          TextWrapping="NoWrap"
+        />
+        <StackPanel Orientation="Horizontal" Spacing="8" Height="20">
+          <ProgressRing
+            Width="16"
+            Height="16"
+            IsActive="{x:Bind ViewModel.IsConnecting}"
+            Visibility="{x:Bind ViewModel.IsConnecting}"
+          />
+          <controls:BatteryView
+            Level="{x:Bind ViewModel.BatteryLevel}"
+            IsCharging="{x:Bind ViewModel.IsCharging}"
+            Visibility="{x:Bind ViewModel.HasBattery}"
+          />
+          <TextBlock
+            Text="{x:Bind ViewModel.StatusText}"
+            Style="{StaticResource SecondaryText}"
+            AutomationProperties.LiveSetting="Polite"
+          />
+        </StackPanel>
+      </StackPanel>
+      <StackPanel Grid.Row="2" Spacing="8" Visibility="{x:Bind ViewModel.HasSources}">
+        <TextBlock Text="Play from" Style="{StaticResource SecondaryText}" />
+        <controls:Segmented
+          Height="36"
+          Labels="{x:Bind ViewModel.SourceNames}"
+          SelectedIndex="{x:Bind ViewModel.SourceIndex, Mode=TwoWay}"
+          AutomationProperties.Name="Play from"
+        />
+      </StackPanel>
+    </Grid>
+
+    <!-- Its settings -->
+    <Border
+      Grid.Row="1"
+      Grid.Column="1"
+      Margin="0,8,0,0"
+      CornerRadius="8,0,0,0"
+      BorderThickness="1,1,0,0"
+      Background="{ThemeResource LayerFillColorDefaultBrush}"
+      BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+    >
+      <ScrollViewer HorizontalScrollMode="Disabled">
+        <StackPanel Padding="28,24,28,28" MaxWidth="1000" Spacing="24">
+          <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.IsAway}">
+            <TextBlock Text="Connection" Style="{StaticResource SectionTitle}" />
+            <controls:SettingRow Header="{x:Bind ViewModel.AwayAdvice}">
+              <Button Content="{x:Bind ViewModel.AwayAction}" Click="AwayAction_Click" />
+            </controls:SettingRow>
+          </StackPanel>
+
+          <StackPanel Spacing="24" Visibility="{x:Bind ViewModel.HasSettings}">
+            <StackPanel>
+              <TextBlock Text="Noise control" Margin="0,0,0,10" Style="{StaticResource SectionTitle}" />
+              <controls:Segmented
+                x:Name="Modes"
+                Height="40"
+                Labels="{x:Bind vm:HeadsetViewModel.ModeNames, Mode=OneTime}"
+                SelectedIndex="{x:Bind ViewModel.ModeIndex, Mode=TwoWay}"
+                AutomationProperties.Name="Noise control"
+              />
+              <controls:Reveal IsOpen="{x:Bind ViewModel.IsAmbient}">
+                <StackPanel Margin="0,10,0,0" Spacing="4">
+                  <controls:SettingRow Header="Level">
+                    <StackPanel Orientation="Horizontal" Spacing="16">
+                      <Slider
+                        Width="280"
+                        Minimum="1"
+                        Maximum="20"
+                        Value="{x:Bind ViewModel.AmbientLevel, Mode=TwoWay}"
+                        VerticalAlignment="Center"
+                        IsThumbToolTipEnabled="False"
+                        AutomationProperties.Name="Ambient level"
+                      />
+                      <TextBlock
+                        Width="20"
+                        Text="{x:Bind ViewModel.AmbientLevelText}"
+                        VerticalAlignment="Center"
+                        HorizontalTextAlignment="Right"
+                      />
+                    </StackPanel>
+                  </controls:SettingRow>
+                  <controls:SettingRow Header="Focus on voice">
+                    <ToggleSwitch
+                      IsOn="{x:Bind ViewModel.FocusOnVoice, Mode=TwoWay}"
+                      Style="{StaticResource SettingSwitch}"
+                    />
+                  </controls:SettingRow>
+                </StackPanel>
+              </controls:Reveal>
+            </StackPanel>
+
+            <StackPanel Spacing="10">
+              <Grid MinHeight="32">
+                <TextBlock Text="Equalizer" Style="{StaticResource SectionTitle}" />
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                  <Button
+                    Content="Reset"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    Click="{x:Bind ViewModel.Flatten}"
+                    Visibility="{x:Bind ViewModel.CanFlatten}"
+                    ToolTipService.ToolTip="Set every band to 0"
+                  />
+                  <ComboBox
+                    Width="168"
+                    VerticalAlignment="Center"
+                    ItemsSource="{x:Bind vm:HeadsetViewModel.PresetNames, Mode=OneTime}"
+                    SelectedIndex="{x:Bind ViewModel.PresetIndex, Mode=TwoWay}"
+                    AutomationProperties.Name="Equalizer"
+                  />
+                </StackPanel>
+              </Grid>
+              <StackPanel Spacing="4">
+                <Border Style="{StaticResource Card}">
+                  <controls:EqualizerView
+                    Levels="{x:Bind ViewModel.Bands, Mode=TwoWay}"
+                    Margin="0,14,0,12"
+                    MaxWidth="720"
+                  />
+                </Border>
+                <controls:SettingRow Header="DSEE Extreme">
+                  <ToggleSwitch IsOn="{x:Bind ViewModel.Dsee, Mode=TwoWay}" Style="{StaticResource SettingSwitch}" />
+                </controls:SettingRow>
+              </StackPanel>
+            </StackPanel>
+
+            <StackPanel Spacing="10">
+              <TextBlock Text="Behavior" Style="{StaticResource SectionTitle}" />
+              <StackPanel Spacing="4">
+                <controls:SettingRow Header="Pause when taken off">
+                  <ToggleSwitch
+                    IsEnabled="{x:Bind ViewModel.KnowsPauseWhenTakenOff}"
+                    IsOn="{x:Bind ViewModel.PauseWhenTakenOff, Mode=TwoWay}"
+                    Style="{StaticResource SettingSwitch}"
+                  />
+                </controls:SettingRow>
+                <controls:SettingRow Header="Turn off when taken off">
+                  <ToggleSwitch
+                    IsEnabled="{x:Bind ViewModel.KnowsPowerOffWhenTakenOff}"
+                    IsOn="{x:Bind ViewModel.PowerOffWhenTakenOff, Mode=TwoWay}"
+                    Style="{StaticResource SettingSwitch}"
+                  />
+                </controls:SettingRow>
+                <controls:SettingRow Header="Speak-to-Chat">
+                  <ToggleSwitch
+                    IsOn="{x:Bind ViewModel.SpeakToChat, Mode=TwoWay}"
+                    Style="{StaticResource SettingSwitch}"
+                  />
+                </controls:SettingRow>
+                <controls:SettingRow Header="Switch to the device that starts playing">
+                  <ToggleSwitch
+                    IsEnabled="{x:Bind ViewModel.KnowsAutoSwitch}"
+                    IsOn="{x:Bind ViewModel.AutoSwitch, Mode=TwoWay}"
+                    Style="{StaticResource SettingSwitch}"
+                  />
+                </controls:SettingRow>
+              </StackPanel>
+            </StackPanel>
+
+            <StackPanel Spacing="10">
+              <Grid>
+                <TextBlock Text="Battery, last 7 days" Style="{StaticResource SectionTitle}" />
+                <TextBlock x:Name="ReadingText" HorizontalAlignment="Right" Style="{StaticResource SecondaryText}" />
+              </Grid>
+              <Border Style="{StaticResource Card}">
+                <controls:BatteryChart x:Name="BatteryWeek" Margin="0,16" />
+              </Border>
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel Spacing="10">
+            <TextBlock Text="Shortcut" Style="{StaticResource SectionTitle}" />
+            <controls:SettingRow Header="{x:Bind Shortcut.Summary}">
+              <StackPanel Orientation="Horizontal" Spacing="16">
+                <TextBlock Text="{x:Bind Shortcut.KeysText}" Style="{StaticResource SecondaryText}" />
+                <Button Content="Change" AutomationProperties.Name="Change shortcut" Click="ChangeShortcut_Click" />
+              </StackPanel>
+            </controls:SettingRow>
+          </StackPanel>
+
+          <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.HasDetails}">
+            <TextBlock Text="Headset" Style="{StaticResource SectionTitle}" />
+            <StackPanel Spacing="4">
+              <controls:SettingRow Header="Codec" Visibility="{x:Bind ViewModel.HasCodec}">
+                <TextBlock
+                  Text="{x:Bind ViewModel.Codec}"
+                  Style="{StaticResource SecondaryText}"
+                  IsTextSelectionEnabled="True"
+                />
+              </controls:SettingRow>
+              <controls:SettingRow Header="Firmware" Visibility="{x:Bind ViewModel.HasFirmware}">
+                <TextBlock
+                  Text="{x:Bind ViewModel.Firmware}"
+                  Style="{StaticResource SecondaryText}"
+                  IsTextSelectionEnabled="True"
+                />
+              </controls:SettingRow>
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+  </Grid>
+</Window>

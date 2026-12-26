@@ -1,67 +1,109 @@
-using static Xmbar.Tray.Native;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.System.Threading;
+using Xmbar.Common;
 
 namespace Xmbar.Tray;
 
-/// <summary>Starts, reuses and signals the flyout process.</summary>
-sealed unsafe class FlyoutHost(nint tray)
+/// <summary>Starts the flyout process, or uses the one that's running, and sends it messages.</summary>
+internal sealed unsafe class FlyoutHost(HWND tray)
 {
-    nint _process, _window;
-    uint _pid;
-    readonly List<(uint Message, nint W, nint L)> _pending = []; // sent before the flyout was ready
+    private readonly List<(uint Message, nint WParam, nint LParam)> _waiting = []; // until it's ready
+    private HANDLE _process;
+    private uint _processId;
+    private HWND _window;
 
-    /// <summary>Last settings the flyout saw, so a fresh process opens with them on screen.</summary>
-    public string State { get; set; } = "";
+    /// <summary>What the last flyout process handed over, for the next one to open with.</summary>
+    public string? Settings { get; set; }
 
-    bool Alive
+    private bool IsRunning
     {
         get
         {
-            if (_process == 0) return false;
-            if (WaitForSingleObject(_process, 0) != 0) return true;
-            CloseHandle(_process);
-            _process = _window = 0;
+            if (_process.IsNull)
+            {
+                return false;
+            }
+
+            if (PInvoke.WaitForSingleObject(_process, 0) == WAIT_EVENT.WAIT_TIMEOUT)
+            {
+                return true;
+            }
+
+            PInvoke.CloseHandle(_process);
+            (_process, _window) = (default, default);
             return false;
         }
     }
 
-    /// <summary>Starts the process hidden, ahead of a likely click.</summary>
-    public void Warm(ulong address)
+    /// <summary>Starts the process, hidden, ahead of a likely click.</summary>
+    /// <param name="headset">Its address.</param>
+    public void Warm(ulong headset)
     {
-        if (Alive) return;
-        var exe = Path.Combine(AppContext.BaseDirectory, Ipc.FlyoutExe);
-        var command = $"\"{exe}\" --tray {tray} --device {address:X}" + (State.Length > 0 ? $" --state {State}" : "");
-        var si = new STARTUPINFO { cb = sizeof(STARTUPINFO) };
-        fixed (char* cmd = (command + '\0').ToCharArray())
+        if (IsRunning)
         {
-            if (CreateProcess(exe, cmd, 0, 0, 0, 0, 0, null, si, out var pi) == 0) return;
-            CloseHandle(pi.Thread);
-            (_process, _pid, _window) = (pi.Process, pi.Pid, 0);
-            _pending.Clear();
+            return;
+        }
+
+        _waiting.Clear();
+        var path = Path.Combine(AppContext.BaseDirectory, FlyoutLaunch.ExeName);
+        var launch = new FlyoutLaunch(tray, headset, Settings);
+        var startup = new STARTUPINFOW { cb = (uint)sizeof(STARTUPINFOW) };
+        PROCESS_INFORMATION started;
+        fixed (char* application = path)
+        fixed (char* commandLine = $"\"{path}\" {launch.ToArguments()}\0".ToCharArray()) // Windows may write to it
+        {
+            if (!PInvoke.CreateProcess(application, commandLine, null, null, false, 0, null, null, &startup, &started))
+            {
+                return;
+            }
+        }
+
+        PInvoke.CloseHandle(started.hThread);
+        (_process, _processId) = (started.hProcess, started.dwProcessId);
+    }
+
+    /// <summary>Sends one of <see cref="TrayMessages"/>, starting the process if needed.</summary>
+    public void Post(ulong headset, uint message, nint wParam = 0, nint lParam = 0)
+    {
+        Warm(headset);
+        if (_process.IsNull)
+        {
+            return;
+        }
+
+        if (_window.IsNull)
+        {
+            _waiting.Add((message, wParam, lParam));
+        }
+        else
+        {
+            Send(message, wParam, lParam);
         }
     }
 
-    public void Toggle(ulong address, nint anchor) => Post(address, Ipc.Toggle, 0, anchor);
-
-    public void Post(ulong address, uint message, nint w = 0, nint l = 0)
-    {
-        Warm(address);
-        if (_process == 0) return;
-        AllowSetForegroundWindow(_pid); // our click's foreground right, passed on
-        if (_window != 0) PostMessage(_window, message, w, l);
-        else _pending.Add((message, w, l));
-    }
-
-    public void OnReady(nint window)
+    public void OnReady(HWND window)
     {
         _window = window;
-        if (_pending.Count == 0) return;
-        AllowSetForegroundWindow(_pid);
-        foreach (var (message, w, l) in _pending) PostMessage(window, message, w, l);
-        _pending.Clear();
+        foreach (var (message, wParam, lParam) in _waiting)
+        {
+            Send(message, wParam, lParam);
+        }
+
+        _waiting.Clear();
     }
 
     public void Quit()
     {
-        if (Alive && _window != 0) PostMessage(_window, Ipc.Quit, 0, 0);
+        if (IsRunning && !_window.IsNull)
+        {
+            Send(TrayMessages.Quit, 0, 0);
+        }
+    }
+
+    private void Send(uint message, nint wParam, nint lParam)
+    {
+        PInvoke.AllowSetForegroundWindow(_processId); // passes on the right that a click gave us
+        PInvoke.PostMessage(_window, message, (nuint)wParam, lParam);
     }
 }

@@ -1,0 +1,14 @@
+COPYDATASTRUCT
+CreateWindowEx
+DefWindowProc
+GetKeyboardLayoutList
+GetKeyNameText
+GetModuleHandle
+HWND_MESSAGE
+MapVirtualKey
+RegisterClassEx
+SendMessage
+ToUnicodeEx
+VIRTUAL_KEY
+WM_APP
+WM_COPYDATA

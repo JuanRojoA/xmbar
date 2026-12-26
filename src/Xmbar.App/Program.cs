@@ -1,17 +1,20 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using WinRT;
 
 namespace Xmbar.App;
 
-static class Program
+internal static class Program
 {
     [STAThread]
-    static void Main()
+    private static void Main()
     {
-        WinRT.ComWrappersSupport.InitializeComWrappers();
-        Application.Start(args =>
+        ComWrappersSupport.InitializeComWrappers();
+        Application.Start(parameters =>
         {
-            SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
+            SynchronizationContext.SetSynchronizationContext(
+                new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread())
+            );
             _ = new App();
         });
     }

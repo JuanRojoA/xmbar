@@ -4,7 +4,12 @@
       <Platform Project="x64" />
     </Project>
     <Project Path="src/Xmbar.Cli/Xmbar.Cli.csproj" />
+    <Project Path="src/Xmbar.Common/Xmbar.Common.csproj" />
     <Project Path="src/Xmbar.Core/Xmbar.Core.csproj" />
     <Project Path="src/Xmbar.Tray/Xmbar.Tray.csproj" />
+    <Project Path="src/Xmbar.ViewModels/Xmbar.ViewModels.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Xmbar.Tests/Xmbar.Tests.csproj" />
   </Folder>
 </Solution>
